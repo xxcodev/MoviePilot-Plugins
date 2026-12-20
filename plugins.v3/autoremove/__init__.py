@@ -22,6 +22,7 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+from .manual import Action, CleanupError, EmbyCleanup, Search, Selection
 from .core import clean_text, media_kind, matches_scope, parse_percent, percent_from_ticks, split_lines
 
 try:
@@ -79,13 +80,30 @@ except ImportError:  # pragma: no cover - 仅用于宿主外导入
     MediaServerHelper = None  # type: ignore
 
 
+def _admin_dependencies():
+    # 宿主外的纯 Python 单元测试没有 FastAPI；实际注册时必须通过管理员校验。
+    if _PluginBase.__module__ == __name__:
+        return []
+    from fastapi import Depends, HTTPException
+    try:
+        from app.sdk.security import verify_token
+    except ImportError:
+        from app.core.security import verify_token
+
+    def require_admin(identity=Depends(verify_token)):
+        if getattr(identity, "super_user", None) is not True:
+            raise HTTPException(status_code=403, detail="仅 MoviePilot 管理员可用")
+
+    return [Depends(require_admin)]
+
+
 class AutoRemove(_PluginBase):
     """按播放百分比延迟删除 Emby/Jellyfin 媒体。"""
 
     plugin_name = "播放后自动删除"
-    plugin_desc = "播放达到指定百分比并停止后，延迟删除媒体文件和媒体库条目。再次播放会取消删除。"
+    plugin_desc = "按播放进度延迟清理 Emby / Jellyfin，重播自动取消。支持按 Emby 用户选剧，立即清理已看单集。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.0.0"
+    plugin_version = "1.1.0"
     plugin_author = "xcodev"
     author_url = "https://github.com/xxcodev"
     plugin_config_prefix = "autoremove_"
@@ -116,7 +134,7 @@ class AutoRemove(_PluginBase):
         self._history: List[Dict[str, Any]] = []
         self._poll_lock = threading.Lock()
         self._last_check = ""
-        self._test_result = ""
+        self._manual = EmbyCleanup(self)
         self._stored = None
 
     # ------------------------------------------------------------------ lifecycle
@@ -129,7 +147,7 @@ class AutoRemove(_PluginBase):
             self._enabled = self._as_bool(self._config["enabled"])
             self._stored = None
             self._last_check = ""
-            self._test_result = ""
+            self._manual = EmbyCleanup(self)
             self._active = self._load_dict("active")
             self._pending = self._load_dict("pending")
             history = self.get_data("history") or []
@@ -146,6 +164,7 @@ class AutoRemove(_PluginBase):
     def stop_service(self) -> None:
         with self._lock:
             self._enabled = False
+            self._manual = EmbyCleanup(self)
 
     def get_state(self) -> bool:
         return self._enabled
@@ -180,137 +199,34 @@ class AutoRemove(_PluginBase):
             logger.debug(f"读取媒体服务器配置失败：{error}")
         return options
 
-    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
-        server_options = self._server_options()
-        return [
-            {"component": "VAlert", "props": {
-                "type": "info", "variant": "tonal", "class": "mb-4",
-                "text": "达到进度后，从停止播放时开始计时。再次播放会取消任务。更改监控规则、开关或预演模式会清空队列。",
-            }},
-            {"component": "VRow", "content": [
-                self._field("VSwitch", "enabled", "启用插件", md=4),
-                self._field("VSelect", "servers", "监控媒体服务器", md=8,
-                            items=server_options, multiple=True, chips=True,
-                            hint="留空表示监控所有已启用的 Emby/Jellyfin", **{"persistent-hint": True}),
-            ]},
-            {"component": "VRow", "content": [
-                self._field("VTextField", "watch_percent", "达到播放百分比", md=4,
-                            type="number", min=1, max=100, suffix="%"),
-                self._field("VTextField", "delay_minutes", "删除延迟", md=4,
-                            type="number", min=0, suffix="分钟"),
-                self._field("VTextField", "poll_seconds", "检查间隔", md=4,
-                            type="number", min=10, max=600, suffix="秒"),
-            ]},
-            {"component": "VRow", "content": [
-                self._field("VSelect", "media_types", "处理媒体类型", md=4,
-                            items=[{"title": "电影", "value": "movie"},
-                                   {"title": "电视剧单集", "value": "episode"}],
-                            multiple=True, chips=True),
-                self._field("VSelect", "scope", "监控范围", md=4,
-                            items=[{"title": "全部媒体", "value": "all"},
-                                   {"title": "只处理指定标题", "value": "include"}]),
-                self._field("VSwitch", "dry_run", "预演模式", md=4,
-                            hint="开启时只记录，关闭后会删除文件和库条目", **{"persistent-hint": True}),
-            ]},
-            {"component": "VRow", "content": [
-                self._field("VTextarea", "include_titles", "指定标题", md=6,
-                            rows=5, placeholder="每行一个电影或电视剧名称\n也可使用 id:媒体ID 或 series:剧集ID"),
-                self._field("VTextarea", "exclude_titles", "永久保留标题", md=6,
-                            rows=5, placeholder="每行一个标题或 id:媒体ID，排除规则优先"),
-            ]},
-            {"component": "VRow", "content": [
-                self._field("VSwitch", "notify", "发送任务通知", md=4),
-            ]},
-            {"component": "VAlert", "props": {
-                "show": "{{ !dry_run }}", "variant": "tonal", "type": "warning",
-                "text": "真实删除已选中。任何用户播放达标都可能触发删除。请核对范围和保留名单，删除无法通过插件撤销。"
-            }},
-        ], dict(self._DEFAULTS)
-
     @staticmethod
-    def _field(component: str, model: str, label: str, md: int, **props: Any) -> Dict[str, Any]:
-        column = {"cols": 12, "md": md}
-        if model == "include_titles":
-            column["show"] = "{{ scope === 'include' }}"
-        properties = {"model": model, "label": label}
-        properties.update(props)
-        return {"component": "VCol", "props": column,
-                "content": [{"component": component, "props": properties}]}
+    def get_render_mode() -> Tuple[str, str]:
+        return "vue", "dist/assets"
+
+    def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
+        return [], dict(self._config)
 
     def get_page(self) -> List[dict]:
-        with self._lock:
-            return self._page_locked()
-
-    def _page_locked(self) -> List[dict]:
-        status = self._status()
-        content: List[dict] = [
-            {"component": "VAlert", "props": {
-                "type": "success" if self._enabled else "warning",
-                "variant": "tonal",
-                "text": status["summary"],
-                "class": "mb-4",
-            }},
-            {"component": "VRow", "content": [
-                self._page_button("测试媒体服务器", "mdi-connection", "/test"),
-                self._page_button("立即检查", "mdi-refresh", "/run"),
-            ]},
-        ]
-        for line in (self._test_result, self._last_check):
-            if line:
-                content.append({"component": "div", "text": line, "props": {"class": "my-3"}})
-        pending = sorted(self._pending.values(), key=lambda item: item.get("delete_at", 0))
-        if pending:
-            rows = []
-            for task in pending:
-                rows.append({
-                    "component": "VCard",
-                    "props": {"variant": "tonal", "class": "mb-2"},
-                    "content": [{"component": "VCardText", "text": self._pending_text(task)},
-                                {"component": "VCardActions", "content": [
-                                    self._page_button("取消删除", "mdi-close", "/cancel",
-                                                      {"key": task.get("key")}),
-                                ]}],
-                })
-            content.append({"component": "div", "text": "待删除媒体", "props": {"class": "text-h6 mt-4 mb-2"}})
-            content.extend(rows)
-        else:
-            content.append({"component": "VAlert", "props": {
-                "type": "info", "variant": "tonal", "text": "当前没有待删除媒体。",
-            }})
-        if self._history:
-            history_rows = [{
-                "time": row.get("time", ""), "title": row.get("title", ""),
-                "status": row.get("status", ""), "reason": row.get("reason", ""),
-            } for row in reversed(self._history[-50:])]
-            content.append({"component": "div", "text": "最近记录", "props": {"class": "text-h6 mt-4 mb-2"}})
-            content.append({"component": "VDataTable", "props": {
-                "density": "compact", "items": history_rows, "items-per-page": 10,
-                "headers": [{"title": "时间", "key": "time"},
-                            {"title": "媒体", "key": "title"},
-                            {"title": "结果", "key": "status"},
-                            {"title": "说明", "key": "reason"}],
-            }})
-        return content
-
-    def _page_button(self, text: str, icon: str, path: str,
-                     params: Optional[dict] = None) -> Dict[str, Any]:
-        event: Dict[str, Any] = {
-            "api": f"plugin/{self.__class__.__name__}{path}",
-            "method": "post",
-        }
-        if params is not None:
-            event["params"] = params
-        return {"component": "VBtn", "props": {
-            "class": "ma-1", "variant": "tonal", "prepend-icon": icon,
-        }, "text": text, "events": {"click": event}}
+        return []
 
     # ------------------------------------------------------------------ API
     def get_api(self) -> List[Dict[str, Any]]:
+        dependencies = _admin_dependencies()
+        if dependencies:
+            from .contracts import MODELS
+
         def route(path: str, endpoint: Any, method: str, summary: str) -> Dict[str, Any]:
-            return {"path": path, "endpoint": endpoint, "methods": [method],
-                    "auth": "bear", "summary": summary}
+            spec = {"path": path, "endpoint": endpoint, "methods": [method],
+                    "auth": "bear", "summary": summary, "dependencies": list(dependencies)}
+            if dependencies:
+                spec["response_model"] = MODELS[path]
+            return spec
 
         return [
+            route("/emby/users", self.api_users, "GET", "列出 Emby 用户"),
+            route("/emby/series", self.api_series, "POST", "分页查找 Emby 剧目"),
+            route("/emby/preview", self.api_preview, "POST", "预览本剧已看单集"),
+            route("/emby/execute", self.api_execute, "POST", "核验并处理预览中的单集"),
             route("/status", self.api_status, "GET", "获取自动删除状态"),
             route("/test", self.api_test, "POST", "测试媒体服务器连接"),
             route("/run", self.api_run, "POST", "立即检查播放和删除任务"),
@@ -318,8 +234,41 @@ class AutoRemove(_PluginBase):
             route("/history/clear", self.api_clear_history, "POST", "清空历史记录"),
         ]
 
+    @staticmethod
+    def _manual_response(func, arg) -> Dict[str, Any]:
+        try:
+            return {"success": True, "message": "", "data": func(arg)}
+        except Exception as exc:
+            message = str(exc) if isinstance(exc, CleanupError) else "无法读取 Emby，请检查服务器连接、权限与返回数据"
+            return {"success": False, "message": message, "data": None}
+
+    def api_users(self, server: str) -> Dict[str, Any]:
+        return self._manual_response(self._manual.users, server)
+
+    def api_series(self, payload: Search) -> Dict[str, Any]:
+        return self._manual_response(self._manual.series, payload)
+
+    def api_preview(self, payload: Selection) -> Dict[str, Any]:
+        return self._manual_response(self._manual.preview, payload)
+
+    def api_execute(self, payload: Action) -> Dict[str, Any]:
+        return self._manual_response(self._manual.execute, payload)
+
     def api_status(self) -> Dict[str, Any]:
-        return {"success": True, "data": self._status()}
+        servers = self._server_options()
+        emby = [name for name, service in self._selected_services().items() if service.type == "emby"]
+        with self._lock:
+            data = self._status()
+            data.update({
+                "options": servers, "emby": emby, "last_check": self._last_check,
+                "percent": self._config["watch_percent"], "delay": self._config["delay_minutes"],
+                "queue": [{"key": t["key"], "server": t.get("server", ""),
+                           "title": " ".join(filter(None, [t.get("series_name"), t.get("title")])),
+                           "percent": t.get("percentage", 0), "due": self._format_time(t["delete_at"])}
+                          for t in sorted(self._pending.values(), key=lambda t: t["delete_at"])],
+                "records": list(reversed(self._history)),
+            })
+        return {"success": True, "message": "", "data": data}
 
     def api_test(self) -> Dict[str, Any]:
         results = []
@@ -330,10 +279,10 @@ class AutoRemove(_PluginBase):
             except Exception as error:  # noqa: BLE001
                 results.append({"server": name, "success": False, "error": str(error)})
         ok = bool(results) and all(row["success"] for row in results)
-        self._test_result = "连接测试 · " + ("，".join(
+        message = "连接测试 · " + ("，".join(
             row["server"] + (" 已连接" if row["success"] else " 失败 " + row["error"])
             for row in results) or "未找到启用的 Emby 或 Jellyfin")
-        return {"success": ok, "message": self._test_result, "data": results}
+        return {"success": ok, "message": message, "data": results}
 
     def api_run(self) -> Dict[str, Any]:
         self._poll()
@@ -342,20 +291,20 @@ class AutoRemove(_PluginBase):
     def api_cancel(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         key = str((payload or {}).get("key") or "").strip()
         if not key:
-            return {"success": False, "message": "缺少任务标识"}
+            return {"success": False, "message": "缺少任务标识", "data": None}
         with self._lock:
             task = self._pending.pop(key, None)
             if not task:
-                return {"success": False, "message": "任务不存在或已处理"}
+                return {"success": False, "message": "任务不存在或已处理", "data": None}
             self._record_history(task, "cancelled", "手动取消")
             self._persist()
-        return {"success": True, "message": "已取消删除任务"}
+        return {"success": True, "message": "已取消删除任务", "data": None}
 
     def api_clear_history(self) -> Dict[str, Any]:
         with self._lock:
             self._history = []
             self._persist()
-        return {"success": True, "message": "历史记录已清空"}
+        return {"success": True, "message": "历史记录已清空", "data": None}
 
     # ------------------------------------------------------------------ webhook and polling
     @eventmanager.register(EventType.WebhookMessage)
@@ -499,6 +448,9 @@ class AutoRemove(_PluginBase):
         if raw_type:
             item["type"] = raw_type
         kind = media_kind(item["type"])
+        if kind == "episode" and any(k in clean_text(event_name) for k in ("play", "progress", "resume")):
+            with self._lock:
+                self._manual.invalidate(server, str(item_id))
         if kind not in set(self._config["media_types"]):
             return
         if not self._matches(item_id=str(item_id), item=item):
@@ -629,19 +581,32 @@ class AutoRemove(_PluginBase):
             if (not self._enabled or self._config["dry_run"] or task.get("preview", True)
                     or self._pending.get(key) is not task):
                 return
-            if (any(str((s.get("NowPlayingItem") or s.get("nowPlayingItem") or {}).get("Id")) == item_id
-                    for s in sessions) or any(s["item_key"] == key for s in self._active.values())):
+            if self._playing(task["server"], item_id, sessions):
                 self._cancel_pending_locked(key, "删除前检测到再次播放")
                 self._persist()
                 return
-            status, _ = self._http_request("DELETE", f"{base}/Items/{item_id}", {"api_key": token}, timeout=30)
-            if status not in (200, 204):
-                raise RuntimeError(f"未确认删除成功 HTTP {status}")
+            self._remove_item(base, token, item_id)
+            self._manual.invalidate(task["server"], item_id)
             self._pending.pop(key)
             self._record_history(task, "已执行", "媒体服务器返回删除成功")
             self._persist()
             if self._config["notify"]:
                 self._notify("自动删除完成", task["title"])
+
+    def _playing(self, server: str, item_id: str, sessions: List[dict]) -> bool:
+        key = self._item_key(server, item_id)
+        for session in sessions:
+            item = session.get("NowPlayingItem") or session.get("nowPlayingItem")
+            if item and str(item.get("Id") or item.get("id") or "") in ("", item_id):
+                return True
+        return any(s["item_key"] == key for s in self._active.values())
+
+    def _remove_item(self, base: str, token: str, item_id: str) -> None:
+        if not self._enabled or self._config["dry_run"] or not re.fullmatch(r"[A-Za-z0-9_-]+", item_id):
+            raise RuntimeError("当前禁止删除")
+        status, _ = self._http_request("DELETE", f"{base}/Items/{item_id}", {"api_key": token}, timeout=30)
+        if status not in (200, 204):
+            raise CleanupError(f"未确认删除成功 HTTP {status}")
 
     # ------------------------------------------------------------------ remote helpers
     def _selected_services(self) -> Dict[str, Any]:
@@ -847,11 +812,6 @@ class AutoRemove(_PluginBase):
         except (TypeError, ValueError, OSError):
             return "未知"
 
-    def _pending_text(self, task: Dict[str, Any]) -> str:
-        return (f"{task.get('series_name') or ''} {task.get('title', '未知媒体')}\n"
-                f"服务器：{task.get('server', '')}  播放进度：{task.get('percentage', 0)}%\n"
-                f"计划删除：{self._format_time(task.get('delete_at'))}")
-
     def _notify(self, title: str, text: str) -> None:
         try:
             self.post_message(mtype=MessageType.Plugin, title=title, text=text)
@@ -861,6 +821,7 @@ class AutoRemove(_PluginBase):
     @staticmethod
     def _normalise_config(config: Dict[str, Any]) -> Dict[str, Any]:
         out = dict(config)
+        out["enabled"] = AutoRemove._as_bool(out.get("enabled"))
         servers = out.get("servers") or []
         if isinstance(servers, str):
             servers = [item.strip() for item in servers.replace("\r", "").replace(",", "\n").split("\n")]

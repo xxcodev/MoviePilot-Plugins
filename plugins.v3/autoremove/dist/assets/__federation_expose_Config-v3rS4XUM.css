@@ -1,0 +1,31 @@
+
+.ar-ui .switches[data-v-143d7f31] {
+  gap: 14px 24px;
+}
+.numbers[data-v-143d7f31] {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ar-ui select[data-v-143d7f31] {
+  margin-left: auto;
+  width: auto;
+  font-size: 13px;
+}
+.ar-ui h3 svg[data-v-143d7f31] {
+  color: var(--accent);
+}
+@container (max-width:480px) {
+.numbers[data-v-143d7f31] {
+    gap: 6px;
+}
+.ar-ui .field[data-v-143d7f31] {
+    font-size: 12px;
+}
+.ar-ui select[data-v-143d7f31] {
+    width: 100%;
+}
+.ar-ui .sticky p[data-v-143d7f31] {
+    flex-basis: 100%;
+}
+}

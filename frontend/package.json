@@ -1,0 +1,20 @@
+{
+  "name": "moviepilot-autoremove",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "@originjs/vite-plugin-federation": "1.4.1",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "lucide-vue-next": "^0.562.0",
+    "playwright-core": "^1.56.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "vue": "^3.5.20",
+    "vue-tsc": "^3.1.0"
+  }
+}

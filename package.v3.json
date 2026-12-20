@@ -1,16 +1,18 @@
 {
   "AutoRemove": {
     "name": "播放后自动删除",
-    "description": "播放达到指定百分比并停止后，延迟删除 Emby/Jellyfin 媒体文件和媒体库条目，再次播放会取消任务。",
+    "description": "按播放进度延迟清理 Emby / Jellyfin，重播自动取消。支持按 Emby 用户选剧，立即清理已看单集。",
     "labels": "媒体库,Emby,Jellyfin,自动删除",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "icon": "Moviepilot_A.png",
     "author": "xcodev",
+    "plugin_readme": "https://github.com/xxcodev/MoviePilot-Plugins/blob/main/README.md",
     "level": 1,
     "system_version": ">=3.0.0,<4",
     "history": {
+      "v1.1.0": "新增 Emby 已看清理，按用户选剧、按季勾选、立即预演或删除。重做插件详情与设置，支持逐集进度和执行前复核。",
       "v1.0.0": "首版，支持播放百分比、延迟删除、再次播放取消和预演模式。"
     },
-    "release": false
+    "release": true
   }
 }
