@@ -27,6 +27,8 @@ class Fake:
         self.deleted = []
         self.delete_code = 204
         self.queries = []
+        self.shows = {"show": {"Id": "show", "Name": "山海", "Type": "Series", "ProductionYear": 2026,
+                               "ProviderIds": {"Tmdb": "123"}}}
         self.p._selected_services = lambda: {"TV": SimpleNamespace(type="emby"),
                                              "JF": SimpleNamespace(type="jellyfin")}
         self.p._server_connection = lambda _: (self.base, "fake-test-key", "emby")
@@ -47,7 +49,8 @@ class Fake:
         assert url.endswith("/Users/u/Items")
         self.queries.append(params)
         if params["IncludeItemTypes"] == "Series":
-            rows = [{"Id": "show", "Name": "山海", "Type": "Series", "ProductionYear": 2026}]
+            sid = params.get("Ids", "show")
+            rows = [self.shows[sid]] if sid in self.shows else []
         elif "Ids" in params:
             rows = [r for r in self.rows if r["Id"] == params["Ids"]]
         else:
@@ -180,7 +183,7 @@ def test_duplicate_previews_and_failure_do_not_cancel_other_tasks():
 
 
 def test_untrusted_results_never_become_choices():
-    for changes in [{"SeriesId": "elsewhere"}, {"Type": "Season"}, {"Id": "../escape"}, {"Id": "2"}]:
+    for changes in [{"Type": "Season"}, {"Id": "../escape"}, {"Id": "2"}]:
         f = Fake()
         f.rows[0].update(changes)
         assert not f.p.api_preview(f.sel)["success"]
@@ -194,3 +197,73 @@ def test_no_server_credentials_in_failures():
     f.p._http_request = fail
     result = f.p.api_users("TV")
     assert not result["success"] and "fake-test-key" not in str(result)
+
+
+def merged(**config):
+    f = Fake(**config)
+    f.shows["second"] = {**f.shows["show"], "Id": "second", "ProviderIds": {"TMDB": 123}}
+    f.rows = [episode(1, Path="/test/1.strm"), episode(2, SeriesId="second"),
+              episode(3, SeriesId="second", UserData={"Played": False})]
+    return f
+
+
+def test_merged_series_matches_ids_and_item_types():
+    f = merged()
+    plan = f.preview()
+    assert plan["total"] == 3 and plan["ignored"] == 0
+    assert [(e["source"], e["format"]) for e in plan["rows"]] == [("show", "STRM"), ("second", "MKV")]
+    assert [p["StartIndex"] for p in f.queries if "ParentId" in p] == [0, 2]
+    assert f.run(plan, "2")["data"]["status"] == "已执行"
+    assert f.deleted == ["http://emby.invalid/emby/Items/2"]
+
+
+def test_foreign_unverified_groups_have_no_choices_but_do_not_block_valid_rows():
+    for changes in [{"Name": "别的作品"}, {"ProviderIds": {}}, {"ProviderIds": {"Tmdb": "999"}},
+                    {"ProviderIds": {"Tmdb": "123", "TVDB": "99"}}]:
+        f = merged()
+        f.shows["show"]["ProviderIds"]["Tvdb"] = "123"
+        f.shows["second"].update(changes)
+        f.rows.append(episode(4, SeriesId="unknown"))
+        f.rows.append(episode(5, SeriesId=None))
+        plan = f.preview()
+        assert plan["ignored"] == 4 and plan["total"] == 1
+        assert [e["id"] for e in plan["rows"]] == ["1"]
+        assert not f.run(plan, "2")["success"] and not f.deleted
+
+
+def test_merged_source_must_still_match_at_execution():
+    for change in ["primary", "alternate", "episode"]:
+        f = merged()
+        plan = f.preview()
+        if change == "episode":
+            f.rows[1]["SeriesId"] = "show"
+        else:
+            f.shows["show" if change == "primary" else "second"]["ProviderIds"] = {"Tmdb": "404"}
+        assert f.run(plan, "2")["data"]["status"] == "已跳过" and not f.deleted
+
+
+def test_preserve_list_checks_both_series_ids():
+    for rule in ("series:show", "series:second"):
+        f = merged(exclude_titles=rule)
+        plan = f.preview()
+        assert plan["rows"][1]["reason"] == "永久保留"
+        assert not f.run(plan, "2")["success"] and not f.deleted
+
+
+def test_mixed_libraries_no_external_ids_still_preview_primary():
+    f = merged(dry_run=True)
+    f.shows["show"].pop("ProviderIds")
+    f.rows[1]["Path"] = f.rows[0]["Path"]
+    plan = f.preview()
+    assert plan["total"] == 1 and plan["ignored"] == 2
+    assert plan["rows"][0]["reason"] == "多集共用文件"
+    assert not f.run(plan)["success"] and not f.deleted
+
+
+def test_repeated_identical_rows_do_not_shift_pages_or_duplicate_choices():
+    f = merged()
+    f.rows.insert(1, f.rows[0].copy())
+    plan = f.preview()
+    assert [p["StartIndex"] for p in f.queries if "ParentId" in p] == [0, 2]
+    assert plan["total"] == 3
+    assert [e["id"] for e in plan["rows"]] == ["1", "2"]

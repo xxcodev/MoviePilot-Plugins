@@ -9,7 +9,7 @@ const html = `<!doctype html><meta charset="utf-8">
 <div id="app"></div>
 <script type="module">
 import * as Vue from '/vue.js'
-import * as remote from '/plugins/AutoRemove/dist/assets/remoteEntry.js?v=1.1.0'
+import * as remote from '/plugins/AutoRemove/dist/assets/remoteEntry.js?v=1.1.1'
 remote.init({vue:{[Vue.version]:{get:async()=>()=>Vue}}})
 const config=location.search.includes('config'), live=location.search.includes('live')
 const component=(await remote.get(config?'./Config':'./Page'))()
@@ -23,8 +23,8 @@ const api={
   post:async (url,b)=>{
     window.calls.push([url,b])
     if(url.endsWith('/series'))return data({items:shows.map((name,i)=>({name,id:String(i+1),year:2026-i})).filter(s=>s.name.includes(b.query)),total:shows.length})
-    if(url.endsWith('/preview'))return data({ticket:'test',mode:live?'delete':'preview',title:shows[b.series-1],total:24,unknown:0,
-      rows:['序章','入海','海岸线','新的旅程','终点'].map((name,i)=>({id:String(20+i),season:i<4?1:2,code:'S0'+(i<4?1:2)+'E0'+(i+1),name,date:'2026-04-11',reason:i===2?'正在播放':''}))})
+    if(url.endsWith('/preview'))return data({ticket:'test',mode:live?'delete':'preview',title:shows[b.series-1],total:24,unknown:0,ignored:0,sources:[{id:b.series,formats:['STRM'],count:14},{id:'other',formats:['MKV'],count:10}],
+      rows:['序章','入海','海岸线','新的旅程','终点'].map((name,i)=>({id:String(20+i),source:i===4?'other':b.series,format:i===4?'MKV':'STRM',season:i<4?1:2,code:'S0'+(i<4?1:2)+'E0'+(i+1),name,date:'2026-04-11',reason:i===2?'正在播放':''}))})
     if(url.endsWith('/execute'))return data({status:live?'已执行':'预演',reason:'模拟结果'})
     if(url.endsWith('/cancel')){status.queue=[];return data(null)}
     throw Error('Unexpected route')
@@ -87,8 +87,14 @@ try {
     await page.locator('.show').getByText('山海之间').click()
     await page.getByText('正在播放').waitFor()
     await snap(mode + '-episode')
+    await page.getByText(/STRM 是播放指针/).waitFor()
+    await btn('MKV · ID other · 10 集').click()
+    await page.getByText('终点').waitFor()
+    assert.equal(await page.getByText('序章').count(), 0)
+    await btn('STRM · ID 1 · 14 集').click()
     await page.getByLabel('筛选季').selectOption('1')
     await page.getByText('序章').click()
+    await btn('STRM · ID 1 · 14 集').click()
     await btn((mode === 'preview' ? '预演清理' : '立即删除') + ' 2 集').click()
     assert.equal(await page.evaluate(() => window.calls.length), 3)
     await snap(mode + '-confirm')

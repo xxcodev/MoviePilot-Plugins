@@ -28,6 +28,8 @@ interface Catalog {
   more: boolean
 }
 interface Episode extends User {
+  source: string
+  format: string
   code: string
   season: number | null
   date: string
@@ -40,6 +42,8 @@ interface Preview {
   rows: Episode[]
   total: number
   unknown: number
+  ignored: number
+  sources: { id: string; count: number; formats: string[] }[]
 }
 interface Result {
   status: string
@@ -58,6 +62,7 @@ const catalog = ref<Catalog>()
 const start = ref(0)
 const show = ref<Show>()
 const preview = ref<Preview>()
+const source = ref('')
 const season = ref('all')
 const selected = ref<string[]>([])
 const loading = ref(false),
@@ -67,9 +72,11 @@ const loading = ref(false),
 const results = ref<Record<string, Result>>({})
 const userName = computed(() => users.value.find((u) => u.id === user.value)?.name)
 const dry = computed(() => preview.value?.mode === 'preview')
-const seasons = computed(() => [...new Set(preview.value?.rows.map((r) => r.season))])
-const visible = computed(
-  () => preview.value?.rows.filter((r) => season.value === 'all' || String(r.season) === season.value) ?? [],
+const currentSource = computed(() => preview.value?.sources.find((s) => s.id === source.value))
+const episodes = computed(() => preview.value?.rows.filter((r) => r.source === source.value) ?? [])
+const seasons = computed(() => [...new Set(episodes.value.map((r) => r.season))])
+const visible = computed(() =>
+  episodes.value.filter((r) => season.value === 'all' || String(r.season) === season.value),
 )
 const choices = computed(() => visible.value.filter((r) => !r.reason).map((r) => r.id))
 const completed = computed(() => Object.keys(results.value).length)
@@ -99,6 +106,7 @@ async function load<T>(task: Promise<T>, apply: (data: T) => void) {
 }
 function resetPreview() {
   preview.value = undefined
+  source.value = ''
   selected.value = []
   season.value = 'all'
   confirm.value = false
@@ -146,12 +154,18 @@ function selectSeason() {
   selected.value = choices.value.slice()
   confirm.value = false
 }
+function selectSource(id: string) {
+  if (source.value === id) return
+  source.value = id
+  season.value = 'all'
+  selectSeason()
+}
 function openShow(item: Show) {
   resetPreview()
   show.value = item
   load(call<Preview>('emby/preview', { server: server.value, user: user.value, series: item.id }), (data) => {
     preview.value = data
-    selectSeason()
+    if (data.sources.some((s) => s.id === item.id)) selectSource(item.id)
   })
 }
 function retry() {
@@ -227,11 +241,7 @@ watch(
         </label>
         <label class="field"
           >按此用户的已看记录
-          <select
-            v-model="user"
-            :disabled="!users.length"
-            @change="changeUser"
-          >
+          <select v-model="user" :disabled="!users.length" @change="changeUser">
             <option disabled value="">选择用户</option>
             <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
           </select>
@@ -290,19 +300,42 @@ watch(
         </button>
         <div class="grow">
           <h3>{{ preview?.title || show.name }}</h3>
-          <p class="sub">{{ server }} · {{ userName }} · ID {{ show.id }}</p>
+          <p class="sub">{{ server }} · {{ userName }} · ID {{ currentSource?.id || show.id }}</p>
         </div>
         <button v-if="preview && !running" class="action" @click="openShow(show)">
           <RefreshCw :size="14" />重新预览
         </button>
       </div>
       <template v-if="preview">
-        <div v-if="step === 2" class="stats">
+        <div
+          v-if="
+            preview.sources.length > 1 ||
+            (preview.sources.length && !preview.sources.some((s) => s.id === show?.id))
+          "
+          class="stack sources"
+        >
+          <p class="sub">Emby 合并了多个来源。每次只处理一个来源，切换后请重新核对。</p>
+          <div class="line wrap">
+            <button
+              v-for="s in preview.sources"
+              :key="s.id"
+              class="action"
+              :aria-pressed="source === s.id"
+              :class="{ tint: source === s.id }"
+              :disabled="confirm || step === 3"
+              @click="selectSource(s.id)"
+            >
+              {{ s.formats.join(' / ') }} · ID {{ s.id }} · {{ s.count }} 集
+            </button>
+          </div>
+        </div>
+        <p v-if="preview.ignored" class="note tint">已排除 {{ preview.ignored }} 条无法核实剧目归属的记录。</p>
+        <div v-if="step === 2 && currentSource" class="stats">
           <div>
-            全部单集<b>{{ preview.total }}</b>
+            当前来源<b>{{ currentSource.count }}</b>
           </div>
           <div>
-            标为已看<b>{{ preview.rows.length }}</b>
+            标为已看<b>{{ episodes.length }}</b>
           </div>
           <div>
             已选单集<b>{{ selected.length }}</b>
@@ -325,7 +358,15 @@ watch(
           </div>
           <progress :value="completed" :max="selected.length"></progress>
         </div>
-        <div v-if="!preview.rows.length" class="empty"><ListChecks />该用户在这部剧中没有可确认的已看单集</div>
+        <p v-if="checkedRows.some((r) => r.format === 'STRM')" class="sub">
+          STRM 是播放指针，删除它不一定会清理云端源文件。
+        </p>
+        <div v-if="!currentSource" class="empty">
+          <ListChecks />{{ preview.sources.length ? '请选择一个已核实的来源' : '当前没有可核实的单集' }}
+        </div>
+        <div v-else-if="!episodes.length" class="empty">
+          <ListChecks />该用户在这个来源中没有可确认的已看单集
+        </div>
         <template v-else>
           <div v-if="step === 2 && !confirm" class="line wrap">
             <label class="line grow"
@@ -355,7 +396,8 @@ watch(
               />
               <b class="code">{{ r.code }}</b>
               <span class="grow"
-                >{{ r.name }}<small v-if="results[r.id]">{{ results[r.id].reason }}</small></span
+                >{{ r.name }}<small>{{ r.format }} · ID {{ r.source }}</small
+                ><small v-if="results[r.id]">{{ results[r.id].reason }}</small></span
               >
               <span
                 v-if="step === 3"
@@ -408,6 +450,14 @@ watch(
   </section>
 </template>
 <style scoped>
+.ar-ui .sources {
+  gap: 7px;
+}
+.ar-ui .sources .action[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+}
 .ar-ui .steps {
   justify-content: center;
   font-size: 13px;

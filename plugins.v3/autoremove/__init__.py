@@ -103,7 +103,7 @@ class AutoRemove(_PluginBase):
     plugin_name = "播放后自动删除"
     plugin_desc = "按播放进度延迟清理 Emby / Jellyfin，重播自动取消。支持按 Emby 用户选剧，立即清理已看单集。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "xcodev"
     author_url = "https://github.com/xxcodev"
     plugin_config_prefix = "autoremove_"

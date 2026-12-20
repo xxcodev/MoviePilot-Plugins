@@ -8,7 +8,7 @@ import secrets
 import time
 from typing import Any, Dict, List, Optional
 
-from .core import matches_scope, split_lines
+from .core import clean_text, matches_scope, split_lines
 
 
 class CleanupError(ValueError):
@@ -49,6 +49,34 @@ def _episode_code(entry: dict) -> str:
     season, number = _number(entry.get("ParentIndexNumber")), _number(entry.get("IndexNumber"))
     return (f"S{season:02}" if season is not None else "") + (
         f"E{number:02}" if number is not None else f"#{entry['Id']}")
+
+
+def _providers(show: dict) -> dict:
+    """只比较能标识整部作品的外部 ID，不用剧名或文件夹猜测关联。"""
+    ids = show.get("ProviderIds")
+    if not isinstance(ids, dict):
+        return {}
+    result = {}
+    for key, value in ids.items():
+        name, value = clean_text(key), clean_text(value)
+        if name in {"tmdb", "tvdb"} and re.fullmatch(r"[1-9][0-9]*", value):
+            result[name] = value
+        elif name == "imdb" and re.fullmatch(r"tt[0-9]+", value):
+            result[name] = value
+    return result
+
+
+def _same_show(primary: dict, other: dict) -> bool:
+    if clean_text(primary["Name"]) != clean_text(other["Name"]):
+        return False
+    left, right = _providers(primary), _providers(other)
+    common = left.keys() & right.keys()
+    return bool(common) and all(left[k] == right[k] for k in common)
+
+
+def _format_label(entry: dict) -> str:
+    ext = str(entry.get("Path") or "").rsplit(".", 1)[-1].upper()
+    return ext if re.fullmatch(r"[A-Z0-9]{2,6}", ext) else "媒体文件"
 
 
 def _file_reason(entry: dict) -> str:
@@ -92,6 +120,7 @@ class Preview:
     selection: Selection
     address: str
     title: str
+    providers: dict
     mode: str
     episodes: Dict[str, dict]
     claimed: set = field(default_factory=set)
@@ -143,29 +172,33 @@ class EmbyCleanup:
         return {"items": shows, "total": total,
                 "more": bool(items) and (start + len(items) < total if total is not None else len(items) == 24)}
 
-    def _show(self, conn, sel):
-        items, _ = self._items(conn, sel.user, IncludeItemTypes="Series", Ids=_id(sel.series))
-        if (len(items) != 1 or items[0].get("Type") != "Series" or str(items[0].get("Id")) != sel.series
+    def _show(self, conn, sel, series_id):
+        items, _ = self._items(conn, sel.user, IncludeItemTypes="Series", Ids=_id(series_id), Fields="ProviderIds")
+        if (len(items) != 1 or items[0].get("Type") != "Series" or str(items[0].get("Id")) != series_id
                 or not items[0].get("Name")):
             raise CleanupError("无法核实所选剧目，请重新选择")
-        return items[0]["Name"]
+        return items[0]
 
     def _episodes(self, conn, sel):
         entries = {}
+        offset = 0
         while True:
             rows, total = self._items(conn, sel.user, ParentId=sel.series, IncludeItemTypes="Episode",
-                                      Fields=_FIELDS, StartIndex=len(entries), Limit=200)
+                                      Fields=_FIELDS, StartIndex=offset, Limit=200)
+            previous_count = len(entries)
             for e in rows:
                 eid = _id(e.get("Id"))
-                if (e.get("Type") != "Episode" or str(e.get("SeriesId")) != sel.series
-                        or eid in entries or eid == sel.series):
-                    raise CleanupError("Emby 返回了重复或不属于所选剧目的单集，请刷新后重试")
+                if e.get("Type") != "Episode" or eid in (sel.series, str(e.get("SeriesId"))):
+                    raise CleanupError("Emby 返回了无效单集，已停止预览")
+                if eid in entries and entries[eid] != e:
+                    raise CleanupError("同一单集 ID 的信息不一致，请重新预览")
                 entries[eid] = e
-            if total is not None and len(entries) == total:
+            offset += len(rows)
+            if total is not None and offset == total:
                 break
             if total is None and len(rows) < 200:
                 break
-            if not rows or len(entries) >= 10000 or (total is not None and len(entries) > total):
+            if len(entries) == previous_count or offset >= 10000 or (total is not None and offset > total):
                 raise CleanupError("Emby 单集列表不完整，请刷新后重试")
         return entries
 
@@ -175,11 +208,12 @@ class EmbyCleanup:
             return "未标为已看"
         if data.get("PlaybackPositionTicks", 0) != 0:
             return "有续播进度"
-        for series_name in {title, e.get("SeriesName")}:
-            if not matches_scope("all", [], split_lines(self.plugin._config["exclude_titles"]),
-                                 item_id=str(e["Id"]), series_id=sel.series,
-                                 title=e.get("Name"), series_name=series_name):
-                return "永久保留"
+        excluded = split_lines(self.plugin._config["exclude_titles"])
+        for sid in {sel.series, str(e["SeriesId"])}:
+            for series_name in {title, e.get("SeriesName")}:
+                if not matches_scope("all", [], excluded, item_id=str(e["Id"]), series_id=sid,
+                                     title=e.get("Name"), series_name=series_name):
+                    return "永久保留"
         if self.plugin._playing(sel.server, str(e["Id"]), sessions):
             return "正在播放"
         return _file_reason(e)
@@ -188,16 +222,30 @@ class EmbyCleanup:
     def _identity(entry, user):
         data = _user_data(entry, user)
         return {k: entry.get(k) for k in ("Path", "Name", "ParentIndexNumber", "IndexNumber", "SeriesName")} | {
+            "series_id": str(entry.get("SeriesId") or ""),
             "played_at": data.get("LastPlayedDate"), "plays": data.get("PlayCount"),
         }
 
     def preview(self, sel: Selection):
         conn = self._connection(sel.server)
-        title = self._show(conn, sel)
+        primary = self._show(conn, sel, sel.series)
+        title = primary["Name"]
         entries = self._episodes(conn, sel)
+        # Emby 可能把多个媒体库中的同一作品合并到一条搜索结果中。
+        # 先读取全部分页，再验证实际来源，避免过滤后 StartIndex 偏移。
+        sources = {sel.series: primary}
+        alternate_ids = {str(e.get("SeriesId") or "") for e in entries.values()} - {sel.series, ""}
+        if len(alternate_ids) <= 12:
+            for sid in sorted(alternate_ids):
+                try:
+                    other = self._show(conn, sel, sid)
+                except CleanupError:
+                    continue
+                if _same_show(primary, other):
+                    sources[sid] = other
         sessions = self.plugin._request_sessions(conn[0])
         choices, rows = {}, []
-        unknown = 0
+        unknown = ignored = 0
         paths = set()
         duplicates = set()
         for e in entries.values():
@@ -210,6 +258,10 @@ class EmbyCleanup:
                 raise CleanupError("设置已变化，请重新打开插件")
             mode = "preview" if self.plugin._config["dry_run"] else "delete"
             for eid, e in entries.items():
+                sid = str(e.get("SeriesId") or "")
+                if sid not in sources:
+                    ignored += 1
+                    continue
                 data = _user_data(e, sel.user)
                 if data.get("Played") is not True:
                     unknown += int(data.get("Played") is not False)
@@ -219,7 +271,8 @@ class EmbyCleanup:
                     reason = "多集共用文件"
                 if not reason:
                     choices[eid] = self._identity(e, sel.user)
-                rows.append({"id": eid, "code": _episode_code(e), "name": e.get("Name") or "未命名单集",
+                rows.append({"id": eid, "source": sid, "format": _format_label(e),
+                             "code": _episode_code(e), "name": e.get("Name") or "未命名单集",
                              "season": _number(e.get("ParentIndexNumber")), "reason": reason,
                              "date": str(data.get("LastPlayedDate") or "")[:10]})
             rows.sort(key=lambda r: (r["season"] if r["season"] is not None else -1,
@@ -230,9 +283,15 @@ class EmbyCleanup:
             if choices:
                 if len(self.previews) >= 16:
                     self.previews.pop(next(iter(self.previews)))
-                self.previews[ticket] = Preview(now + 600, sel, conn[1], title, mode, choices)
+                self.previews[ticket] = Preview(
+                    now + 600, sel, conn[1], title,
+                    {sid: _providers(show) for sid, show in sources.items()}, mode, choices)
         return {"ticket": ticket, "mode": mode, "title": title, "rows": rows,
-                "total": len(entries), "unknown": unknown}
+                "total": len(entries) - ignored, "unknown": unknown, "ignored": ignored,
+                "sources": [{"id": sid, "count": len(part),
+                             "formats": sorted({_format_label(e) for e in part})}
+                            for sid in sources
+                            if (part := [e for e in entries.values() if str(e.get("SeriesId")) == sid])]}
 
     def invalidate(self, server: str, eid: str):
         """持锁调用。预览后检测到重播或其他任务已删除该单集时，旧选择失效。"""
@@ -259,11 +318,19 @@ class EmbyCleanup:
         status = "已跳过"
         try:
             conn = self._connection(sel.server)
-            if conn[1] != preview.address or self._show(conn, sel) != preview.title:
-                raise CleanupError("服务器或剧目已变化")
+            if conn[1] != preview.address:
+                raise CleanupError("服务器已变化")
+            sid = expected["series_id"]
+            primary = self._show(conn, sel, sel.series)
+            if primary["Name"] != preview.title or _providers(primary) != preview.providers[sel.series]:
+                raise CleanupError("剧目已变化")
+            if sid != sel.series:
+                other = self._show(conn, sel, sid)
+                if _providers(other) != preview.providers[sid] or not _same_show(primary, other):
+                    raise CleanupError("合并来源已变化")
             items, _ = self._items(conn, sel.user, Ids=eid, IncludeItemTypes="Episode", Fields=_FIELDS)
             if (len(items) != 1 or str(items[0].get("Id")) != eid or items[0].get("Type") != "Episode"
-                    or str(items[0].get("SeriesId")) != sel.series or self._identity(items[0], sel.user) != expected):
+                    or self._identity(items[0], sel.user) != expected):
                 raise CleanupError("单集、路径或播放记录已变化")
             sessions = p._request_sessions(conn[0])
             with p._lock:

@@ -20,7 +20,15 @@ class Catalog(TypedDict):
     more: bool
 
 
+class Source(TypedDict):
+    id: str
+    count: int
+    formats: List[str]
+
+
 class Episode(User):
+    source: str
+    format: str
     code: str
     season: Optional[int]
     date: str
@@ -34,6 +42,8 @@ class Plan(TypedDict):
     rows: List[Episode]
     total: int
     unknown: int
+    ignored: int
+    sources: List[Source]
 
 
 class Result(TypedDict):
