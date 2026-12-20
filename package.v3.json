@@ -1,0 +1,16 @@
+{
+  "AutoRemove": {
+    "name": "播放后自动删除",
+    "description": "播放达到指定百分比并停止后，延迟删除 Emby/Jellyfin 媒体文件和媒体库条目，再次播放会取消任务。",
+    "labels": "媒体库,Emby,Jellyfin,自动删除",
+    "version": "1.0.0",
+    "icon": "Moviepilot_A.png",
+    "author": "xcodev",
+    "level": 1,
+    "system_version": ">=3.0.0,<4",
+    "history": {
+      "v1.0.0": "首版，支持播放百分比、延迟删除、再次播放取消和预演模式。"
+    },
+    "release": false
+  }
+}
