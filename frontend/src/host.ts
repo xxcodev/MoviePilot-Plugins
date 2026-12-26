@@ -14,7 +14,7 @@ export interface Status {
   options: { title: string; value: string }[]
   active: number
   last_check: string
-  queue: { key: string; server: string; title: string; percent: number; due: string }[]
+  queue: { targets?: string[]; key: string; server: string; title: string; percent: number; due: string }[]
   records: { time: string; title: string; server: string; status: string; reason: string }[]
 }
 

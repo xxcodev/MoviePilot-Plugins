@@ -128,6 +128,7 @@ onMounted(() => {
               <div class="grow">
                 <strong>{{ item.title }}</strong>
                 <p class="sub">{{ item.server }} · {{ item.percent }}% · {{ item.due }} 到期</p>
+                <p v-for="path in item.targets" :key="path" class="sub">源文件 · {{ path }}</p>
               </div>
               <button class="action" :disabled="busy" @click="refresh('cancel', { key: item.key })">
                 取消删除
@@ -143,7 +144,7 @@ onMounted(() => {
           <div v-if="!status.records.length" class="empty"><History />暂无记录，预演结果也会显示在这里</div>
           <div v-else class="scroll">
             <div v-for="(r, i) in status.records.slice(0, limit)" :key="i" class="line rowitem">
-              <span class="tag" :class="{ safe: r.status === '已执行', tint: r.status === '预演' }">{{
+              <span class="tag" :class="{ safe: r.status === '已执行', tint: r.status === '预演', danger: r.status === '部分完成' }">{{
                 r.status === 'cancelled' ? '已取消' : r.status
               }}</span>
               <div class="grow">

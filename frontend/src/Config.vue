@@ -8,6 +8,10 @@ interface Config {
   servers: string[]
   enabled: boolean
   dry_run: boolean
+  sync_sources: boolean
+  source_maps: string
+  openlist_prefix: string
+  openlist_mount: string
   notify: boolean
   watch_percent: number
   delay_minutes: number
@@ -25,6 +29,10 @@ const c = ref<Config>({
   enabled: false,
   dry_run: true,
   servers: [],
+  sync_sources: false,
+  source_maps: '',
+  openlist_prefix: '',
+  openlist_mount: '',
   notify: false,
   watch_percent: 90,
   delay_minutes: 1440,
@@ -55,6 +63,14 @@ const options = computed(() => {
       .map((value) => ({ value, title: value + '（不可用）' })),
   ]
 })
+function fillPaths() {
+  c.value.source_maps = [
+    '/library/资源库/file/电影|/library/下载/file/movie',
+    '/library/资源库/file/电视剧|/library/下载/file/tv',
+    '/library/资源库/strm|/library/下载/strm/QuarkStrm',
+  ].join('\n')
+  c.value.openlist_mount ||= '/NetDisk/夸克网盘/MediaLibrary'
+}
 const delay = computed(() =>
   c.value.delay_minutes % 60 === 0 && c.value.delay_minutes > 0
     ? c.value.delay_minutes / 60 + ' 小时'
@@ -146,10 +162,35 @@ onMounted(() => {
         </label>
         <small>同名剧建议使用 series:剧目ID。手动选剧独立于自动监控的类型和指定标题。</small>
       </section>
+      <section class="panel stack">
+        <h3><label class="line"><input type="checkbox" v-model="c.sync_sources" />同步删除源文件</label></h3>
+        <small v-if="!c.sync_sources">仅请求媒体服务器删除条目，插件不清理下载目录或网盘。</small>
+        <template v-else>
+          <p class="note" :class="c.dry_run ? 'safe' : 'danger'">
+            手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM 还会删除挂载网盘中的视频和原始指针。
+          </p>
+          <small v-if="c.servers.length !== 1" class="danger">请在上方只选一台服务器，避免跨服务器误删。</small>
+          <label class="field">硬链接映射
+            <textarea required v-model.trim="c.source_maps" rows="4" placeholder="资源库目录|下载目录"></textarea>
+          </label>
+          <small>每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM 的下载目录填生成器输出根目录。匹配失败会跳过整项。</small>
+          <div v-if="!c.source_maps">
+            <button class="action" type="button" @click="fillPaths">填入 /library 和夸克网盘示例</button>
+          </div>
+          <label class="field">OpenList 直链前缀（仅 STRM）
+            <input v-model.trim="c.openlist_prefix" type="url" :required="!!c.openlist_mount"
+              placeholder="http://主机:5244/d/夸克网盘/MediaLibrary" />
+          </label>
+          <label class="field">对应的 MoviePilot 可写挂载目录
+            <input v-model.trim="c.openlist_mount" :required="!!c.openlist_prefix" placeholder="/NetDisk/夸克网盘/MediaLibrary" />
+          </label>
+          <small>直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。</small>
+        </template>
+      </section>
       <div class="sticky line wrap">
-        <p class="sub grow">更改启用状态、预演模式或监控规则会清空待删除队列。</p>
+        <p class="sub grow">更改启用状态、预演模式、同步或监控规则会清空待删除队列。</p>
         <button class="action" type="button" @click="emit('switch')">查看数据</button>
-        <button class="action primary" type="submit" :disabled="!state"><Save :size="16" />保存设置</button>
+        <button class="action primary" type="submit" :disabled="!state || (c.sync_sources && c.servers.length !== 1)"><Save :size="16" />保存设置</button>
       </div>
     </form>
   </Shell>

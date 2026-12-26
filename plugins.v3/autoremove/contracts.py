@@ -27,6 +27,7 @@ class Source(TypedDict):
 
 
 class Episode(User):
+    targets: List[str]
     source: str
     format: str
     code: str
@@ -59,6 +60,7 @@ class Record(Result):
 
 
 class Task(TypedDict):
+    targets: List[str]
     key: str
     title: str
     server: str

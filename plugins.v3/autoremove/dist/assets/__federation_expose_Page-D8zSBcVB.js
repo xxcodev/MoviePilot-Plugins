@@ -301,15 +301,15 @@ const _hoisted_36 = { class: "grow" };
 const _hoisted_37 = ["disabled"];
 const _hoisted_38 = ["value", "max"];
 const _hoisted_39 = {
-  key: 5,
+  key: 6,
   class: "sub"
 };
 const _hoisted_40 = {
-  key: 6,
+  key: 7,
   class: "empty"
 };
 const _hoisted_41 = {
-  key: 7,
+  key: 8,
   class: "empty"
 };
 const _hoisted_42 = {
@@ -324,30 +324,31 @@ const _hoisted_47 = ["value", "disabled"];
 const _hoisted_48 = { class: "code" };
 const _hoisted_49 = { class: "grow" };
 const _hoisted_50 = { key: 0 };
-const _hoisted_51 = {
+const _hoisted_51 = { key: 1 };
+const _hoisted_52 = {
   key: 2,
   class: "tag"
 };
-const _hoisted_52 = { key: 3 };
-const _hoisted_53 = {
+const _hoisted_53 = { key: 3 };
+const _hoisted_54 = {
   key: 1,
   class: "sticky stack"
 };
-const _hoisted_54 = { class: "line" };
-const _hoisted_55 = { class: "line wrap" };
-const _hoisted_56 = { class: "grow sub" };
-const _hoisted_57 = ["disabled"];
-const _hoisted_58 = {
+const _hoisted_55 = { class: "line" };
+const _hoisted_56 = { class: "line wrap" };
+const _hoisted_57 = { class: "grow sub" };
+const _hoisted_58 = ["disabled"];
+const _hoisted_59 = {
   key: 3,
   class: "empty",
   role: "status"
 };
-const _hoisted_59 = {
+const _hoisted_60 = {
   key: 4,
   class: "note danger line",
   role: "alert"
 };
-const _hoisted_60 = { class: "grow" };
+const _hoisted_61 = { class: "grow" };
 const {computed,onMounted: onMounted$1,onBeforeUnmount,ref: ref$1,watch} = await importShared('vue');
 const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   __name: "Cleanup",
@@ -382,6 +383,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
     );
     const choices = computed(() => visible.value.filter((r) => !r.reason).map((r) => r.id));
     const completed = computed(() => Object.keys(results.value).length);
+    const partial = computed(() => Object.values(results.value).filter((r) => r.status === "部分完成").length);
     const skipped = computed(() => Object.values(results.value).filter((r) => r.status === "已跳过").length);
     const step = computed(() => running.value || completed.value ? 3 : preview.value ? 2 : 1);
     const checkedRows = computed(() => visible.value.filter((r) => selected.value.includes(r.id)));
@@ -494,6 +496,10 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
             episode,
             mode: plan.mode
           });
+          if (results.value[episode].status === "部分完成") {
+            error.value = "源文件清理未完成，已停止后续请求。请核对下方结果和挂载权限。";
+            break;
+          }
         }
       } catch (e) {
         error.value = errorMessage(e) + "。已停止后续请求，请核实当前单集状态后重新预览。";
@@ -708,7 +714,12 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                   size: 18
                 })) : _createCommentVNode$1("", true),
                 _createElementVNode$1("strong", null, _toDisplayString$1(running.value ? "正在处理" : completed.value === selected.value.length ? "处理完成" : "已停止") + " · " + _toDisplayString$1(completed.value) + " / " + _toDisplayString$1(selected.value.length), 1),
-                _createElementVNode$1("span", _hoisted_36, _toDisplayString$1(dry.value ? "预演" : "已删除") + " " + _toDisplayString$1(completed.value - skipped.value) + " 集 · 跳过 " + _toDisplayString$1(skipped.value) + " 集", 1),
+                _createElementVNode$1("span", _hoisted_36, [
+                  _createTextVNode$1(_toDisplayString$1(dry.value ? "预演" : "已删除") + " " + _toDisplayString$1(completed.value - skipped.value - partial.value) + " 集 · 跳过 " + _toDisplayString$1(skipped.value) + " 集", 1),
+                  partial.value ? (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 0 }, [
+                    _createTextVNode$1(" · 部分完成 " + _toDisplayString$1(partial.value) + " 集", 1)
+                  ], 64)) : _createCommentVNode$1("", true)
+                ]),
                 running.value ? (_openBlock$1(), _createElementBlock$1("button", {
                   key: 1,
                   class: "action",
@@ -721,14 +732,17 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                 max: selected.value.length
               }, null, 8, _hoisted_38)
             ])) : _createCommentVNode$1("", true),
-            checkedRows.value.some((r) => r.format === "STRM") ? (_openBlock$1(), _createElementBlock$1("p", _hoisted_39, " STRM 是播放指针，删除它不一定会清理云端源文件。 ")) : _createCommentVNode$1("", true),
+            step.value === 2 && checkedRows.value.some((r) => r.targets?.length) ? (_openBlock$1(), _createElementBlock$1("p", {
+              key: 5,
+              class: _normalizeClass$1(["note", dry.value ? "safe" : "danger"])
+            }, _toDisplayString$1(dry.value ? "预演不删除文件。" : "将同步删除下方列出的源文件。") + "请核对下载原件和网盘视频路径。 ", 3)) : step.value === 2 && checkedRows.value.some((r) => r.format === "STRM") ? (_openBlock$1(), _createElementBlock$1("p", _hoisted_39, " STRM 是播放指针，删除它不一定会清理云端源文件。 ")) : _createCommentVNode$1("", true),
             !currentSource.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_40, [
               _createVNode$1(_unref$1(ListChecks)),
               _createTextVNode$1(_toDisplayString$1(preview.value.sources.length ? "请选择一个已核实的来源" : "当前没有可核实的单集"), 1)
             ])) : !episodes.value.length ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_41, [
               _createVNode$1(_unref$1(ListChecks)),
               _cache[28] || (_cache[28] = _createTextVNode$1("该用户在这个来源中没有可确认的已看单集 ", -1))
-            ])) : (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 8 }, [
+            ])) : (_openBlock$1(), _createElementBlock$1(_Fragment$1, { key: 9 }, [
               step.value === 2 && !confirm.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_42, [
                 _createElementVNode$1("label", _hoisted_43, [
                   _createElementVNode$1("input", {
@@ -776,29 +790,33 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                     _createElementVNode$1("span", _hoisted_49, [
                       _createTextVNode$1(_toDisplayString$1(r.name), 1),
                       _createElementVNode$1("small", null, _toDisplayString$1(r.format) + " · ID " + _toDisplayString$1(r.source), 1),
-                      results.value[r.id] ? (_openBlock$1(), _createElementBlock$1("small", _hoisted_50, _toDisplayString$1(results.value[r.id].reason), 1)) : _createCommentVNode$1("", true)
+                      (_openBlock$1(true), _createElementBlock$1(_Fragment$1, null, _renderList$1(r.targets, (path) => {
+                        return _openBlock$1(), _createElementBlock$1("small", { key: path }, "源文件 · " + _toDisplayString$1(path), 1);
+                      }), 128)),
+                      r.reason ? (_openBlock$1(), _createElementBlock$1("small", _hoisted_50, _toDisplayString$1(r.reason), 1)) : _createCommentVNode$1("", true),
+                      results.value[r.id] ? (_openBlock$1(), _createElementBlock$1("small", _hoisted_51, _toDisplayString$1(results.value[r.id].reason), 1)) : _createCommentVNode$1("", true)
                     ]),
                     step.value === 3 ? (_openBlock$1(), _createElementBlock$1("span", {
                       key: 1,
-                      class: _normalizeClass$1(["tag", { safe: results.value[r.id] && results.value[r.id].status !== "已跳过" }])
-                    }, _toDisplayString$1(results.value[r.id]?.status || "未处理"), 3)) : r.reason ? (_openBlock$1(), _createElementBlock$1("span", _hoisted_51, _toDisplayString$1(r.reason), 1)) : (_openBlock$1(), _createElementBlock$1("small", _hoisted_52, _toDisplayString$1(r.date), 1))
+                      class: _normalizeClass$1(["tag", { safe: ["预演", "已执行"].includes(results.value[r.id]?.status), danger: results.value[r.id]?.status === "部分完成" }])
+                    }, _toDisplayString$1(results.value[r.id]?.status || "未处理"), 3)) : r.reason ? (_openBlock$1(), _createElementBlock$1("span", _hoisted_52, "跳过")) : (_openBlock$1(), _createElementBlock$1("small", _hoisted_53, _toDisplayString$1(r.date), 1))
                   ]);
                 }), 128))
               ]),
-              step.value === 2 && !error.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_53, [
+              step.value === 2 && !error.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_54, [
                 confirm.value ? (_openBlock$1(), _createElementBlock$1("div", {
                   key: 0,
                   class: _normalizeClass$1(["note", dry.value ? "safe" : "danger"]),
                   role: "alert"
                 }, [
-                  _createElementVNode$1("strong", _hoisted_54, [
+                  _createElementVNode$1("strong", _hoisted_55, [
                     _createVNode$1(_unref$1(TriangleAlert), { size: 17 }),
                     _createTextVNode$1(_toDisplayString$1(dry.value ? "确认预演" : "确认立即删除") + "《" + _toDisplayString$1(preview.value.title) + "》的 " + _toDisplayString$1(selected.value.length) + " 集？", 1)
                   ]),
                   _createTextVNode$1(" " + _toDisplayString$1(dry.value ? "仅记录模拟结果，文件、媒体库和原有队列保持不变。" : "依据 " + userName.value + " 的已看标记，立即删除共享文件和媒体库条目，影响所有用户，无法撤销。"), 1)
                 ], 2)) : _createCommentVNode$1("", true),
-                _createElementVNode$1("div", _hoisted_55, [
-                  _createElementVNode$1("p", _hoisted_56, _toDisplayString$1(dry.value ? "预演不会删除文件。" : "将立即处理，跳过自动等待时间。") + _toDisplayString$1(confirm.value ? "" : "手动选剧独立于自动监控范围。"), 1),
+                _createElementVNode$1("div", _hoisted_56, [
+                  _createElementVNode$1("p", _hoisted_57, _toDisplayString$1(dry.value ? "预演不会删除文件。" : "将立即处理，跳过自动等待时间。") + _toDisplayString$1(confirm.value ? "" : "手动选剧独立于自动监控范围。"), 1),
                   confirm.value ? (_openBlock$1(), _createElementBlock$1("button", {
                     key: 0,
                     class: "action",
@@ -817,15 +835,15 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
                       size: 16
                     })),
                     _createTextVNode$1(" " + _toDisplayString$1(confirm.value ? dry.value ? "确认预演" : "确认立即删除" : dry.value ? "预演清理" : "立即删除") + " " + _toDisplayString$1(selected.value.length) + " 集 ", 1)
-                  ], 10, _hoisted_57)
+                  ], 10, _hoisted_58)
                 ])
               ])) : _createCommentVNode$1("", true)
             ], 64))
           ], 64)) : _createCommentVNode$1("", true)
         ], 64)),
-        loading.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_58, "正在读取 Emby…")) : _createCommentVNode$1("", true),
-        error.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_59, [
-          _createElementVNode$1("span", _hoisted_60, _toDisplayString$1(error.value), 1),
+        loading.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_59, "正在读取 Emby…")) : _createCommentVNode$1("", true),
+        error.value ? (_openBlock$1(), _createElementBlock$1("div", _hoisted_60, [
+          _createElementVNode$1("span", _hoisted_61, _toDisplayString$1(error.value), 1),
           !preview.value ? (_openBlock$1(), _createElementBlock$1("button", {
             key: 0,
             class: "action",
@@ -837,7 +855,7 @@ const _sfc_main$1 = /* @__PURE__ */ _defineComponent$1({
   }
 });
 
-const Cleanup = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-a3c36235"]]);
+const Cleanup = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-4b82d223"]]);
 
 const {defineComponent:_defineComponent} = await importShared('vue');
 
@@ -1044,7 +1062,13 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       _createVNode(_unref(Clock3), { size: 17 }),
                       _createElementVNode("div", _hoisted_19, [
                         _createElementVNode("strong", null, _toDisplayString(item.title), 1),
-                        _createElementVNode("p", _hoisted_20, _toDisplayString(item.server) + " · " + _toDisplayString(item.percent) + "% · " + _toDisplayString(item.due) + " 到期", 1)
+                        _createElementVNode("p", _hoisted_20, _toDisplayString(item.server) + " · " + _toDisplayString(item.percent) + "% · " + _toDisplayString(item.due) + " 到期", 1),
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(item.targets, (path) => {
+                          return _openBlock(), _createElementBlock("p", {
+                            key: path,
+                            class: "sub"
+                          }, "源文件 · " + _toDisplayString(path), 1);
+                        }), 128))
                       ]),
                       _createElementVNode("button", {
                         class: "action",
@@ -1077,7 +1101,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                       class: "line rowitem"
                     }, [
                       _createElementVNode("span", {
-                        class: _normalizeClass(["tag", { safe: r.status === "已执行", tint: r.status === "预演" }])
+                        class: _normalizeClass(["tag", { safe: r.status === "已执行", tint: r.status === "预演", danger: r.status === "部分完成" }])
                       }, _toDisplayString(r.status === "cancelled" ? "已取消" : r.status), 3),
                       _createElementVNode("div", _hoisted_27, [
                         _createElementVNode("strong", null, _toDisplayString(r.title), 1),
@@ -1101,6 +1125,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Page = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-de9c5d45"]]);
+const Page = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-a5a85cb2"]]);
 
 export { Page as default };

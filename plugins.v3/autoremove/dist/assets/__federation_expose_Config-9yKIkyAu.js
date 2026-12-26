@@ -108,8 +108,21 @@ const _hoisted_23 = {
   class: "field"
 };
 const _hoisted_24 = { class: "field" };
-const _hoisted_25 = { class: "sticky line wrap" };
-const _hoisted_26 = ["disabled"];
+const _hoisted_25 = { class: "panel stack" };
+const _hoisted_26 = { class: "line" };
+const _hoisted_27 = { key: 0 };
+const _hoisted_28 = {
+  key: 0,
+  class: "danger"
+};
+const _hoisted_29 = { class: "field" };
+const _hoisted_30 = { key: 1 };
+const _hoisted_31 = { class: "field" };
+const _hoisted_32 = ["required"];
+const _hoisted_33 = { class: "field" };
+const _hoisted_34 = ["required"];
+const _hoisted_35 = { class: "sticky line wrap" };
+const _hoisted_36 = ["disabled"];
 const {onMounted,ref,computed} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   ...{ inheritAttrs: false },
@@ -128,6 +141,10 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
       enabled: false,
       dry_run: true,
       servers: [],
+      sync_sources: false,
+      source_maps: "",
+      openlist_prefix: "",
+      openlist_mount: "",
       notify: false,
       watch_percent: 90,
       delay_minutes: 1440,
@@ -153,6 +170,14 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
         ...c.value.servers.filter((s) => !loaded.some((o) => o.value === s)).map((value) => ({ value, title: value + "（不可用）" }))
       ];
     });
+    function fillPaths() {
+      c.value.source_maps = [
+        "/library/资源库/file/电影|/library/下载/file/movie",
+        "/library/资源库/file/电视剧|/library/下载/file/tv",
+        "/library/资源库/strm|/library/下载/strm/QuarkStrm"
+      ].join("\n");
+      c.value.openlist_mount ||= "/NetDisk/夸克网盘/MediaLibrary";
+    }
     const delay = computed(
       () => c.value.delay_minutes % 60 === 0 && c.value.delay_minutes > 0 ? c.value.delay_minutes / 60 + " 小时" : c.value.delay_minutes + " 分钟"
     );
@@ -171,12 +196,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
     return (_ctx, _cache) => {
       return _openBlock(), _createBlock(_sfc_main$1, {
         title: "清理设置",
-        onClose: _cache[14] || (_cache[14] = ($event) => emit("close"))
+        onClose: _cache[18] || (_cache[18] = ($event) => emit("close"))
       }, {
         default: _withCtx(() => [
           _createElementVNode("form", {
             class: "stack",
-            onSubmit: _cache[13] || (_cache[13] = _withModifiers(($event) => emit("save", { ...c.value }), ["prevent"]))
+            onSubmit: _cache[17] || (_cache[17] = _withModifiers(($event) => emit("save", { ...c.value }), ["prevent"]))
           }, [
             error.value ? (_openBlock(), _createElementBlock("div", _hoisted_1, [
               _createTextVNode(_toDisplayString(error.value) + " ", 1),
@@ -193,7 +218,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }, null, 512), [
                   [_vModelCheckbox, c.value.enabled]
                 ]),
-                _cache[15] || (_cache[15] = _createTextVNode("启用插件", -1))
+                _cache[19] || (_cache[19] = _createTextVNode("启用插件", -1))
               ]),
               _createElementVNode("label", _hoisted_4, [
                 _withDirectives(_createElementVNode("input", {
@@ -202,7 +227,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }, null, 512), [
                   [_vModelCheckbox, c.value.dry_run]
                 ]),
-                _cache[16] || (_cache[16] = _createTextVNode("预演模式", -1))
+                _cache[20] || (_cache[20] = _createTextVNode("预演模式", -1))
               ]),
               _createElementVNode("label", _hoisted_5, [
                 _withDirectives(_createElementVNode("input", {
@@ -211,7 +236,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }, null, 512), [
                   [_vModelCheckbox, c.value.notify]
                 ]),
-                _cache[17] || (_cache[17] = _createTextVNode("自动任务通知", -1))
+                _cache[21] || (_cache[21] = _createTextVNode("自动任务通知", -1))
               ])
             ]),
             _createElementVNode("p", {
@@ -223,7 +248,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             _createElementVNode("section", _hoisted_6, [
               _createElementVNode("h3", _hoisted_7, [
                 _createVNode(_unref(MonitorPlay), { size: 18 }),
-                _cache[18] || (_cache[18] = _createTextVNode("媒体服务器", -1))
+                _cache[22] || (_cache[22] = _createTextVNode("媒体服务器", -1))
               ]),
               _createElementVNode("div", _hoisted_8, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(options.value, (s) => {
@@ -243,16 +268,16 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 }), 128)),
                 !options.value.length ? (_openBlock(), _createElementBlock("span", _hoisted_10, _toDisplayString(state.value ? "未找到服务器，请先在 MoviePilot 中添加 Emby 或 Jellyfin。" : "正在加载…"), 1)) : _createCommentVNode("", true)
               ]),
-              _cache[19] || (_cache[19] = _createElementVNode("small", null, "留空使用全部已启用的服务器。手动选剧仅支持 Emby。", -1))
+              _cache[23] || (_cache[23] = _createElementVNode("small", null, "留空使用全部已启用的服务器。手动选剧仅支持 Emby。", -1))
             ]),
             _createElementVNode("section", _hoisted_11, [
               _createElementVNode("h3", _hoisted_12, [
                 _createVNode(_unref(Timer), { size: 18 }),
-                _cache[20] || (_cache[20] = _createTextVNode("自动清理时间", -1))
+                _cache[24] || (_cache[24] = _createTextVNode("自动清理时间", -1))
               ]),
               _createElementVNode("div", _hoisted_13, [
                 _createElementVNode("label", _hoisted_14, [
-                  _cache[21] || (_cache[21] = _createTextVNode("播放进度 (%)", -1)),
+                  _cache[25] || (_cache[25] = _createTextVNode("播放进度 (%)", -1)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => c.value.watch_percent = $event),
                     type: "number",
@@ -269,7 +294,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ])
                 ]),
                 _createElementVNode("label", _hoisted_15, [
-                  _cache[22] || (_cache[22] = _createTextVNode("延迟 (分钟)", -1)),
+                  _cache[26] || (_cache[26] = _createTextVNode("延迟 (分钟)", -1)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => c.value.delay_minutes = $event),
                     type: "number",
@@ -286,7 +311,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   ])
                 ]),
                 _createElementVNode("label", _hoisted_16, [
-                  _cache[23] || (_cache[23] = _createTextVNode("轮询 (秒)", -1)),
+                  _cache[27] || (_cache[27] = _createTextVNode("轮询 (秒)", -1)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => c.value.poll_seconds = $event),
                     type: "number",
@@ -308,7 +333,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
             _createElementVNode("section", _hoisted_17, [
               _createElementVNode("h3", _hoisted_18, [
                 _createVNode(_unref(ListFilter), { size: 18 }),
-                _cache[24] || (_cache[24] = _createTextVNode("自动监控范围", -1))
+                _cache[28] || (_cache[28] = _createTextVNode("自动监控范围", -1))
               ]),
               _createElementVNode("div", _hoisted_19, [
                 _createElementVNode("label", _hoisted_20, [
@@ -319,7 +344,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }, null, 512), [
                     [_vModelCheckbox, c.value.media_types]
                   ]),
-                  _cache[25] || (_cache[25] = _createTextVNode("电影", -1))
+                  _cache[29] || (_cache[29] = _createTextVNode("电影", -1))
                 ]),
                 _createElementVNode("label", _hoisted_21, [
                   _withDirectives(_createElementVNode("input", {
@@ -329,12 +354,12 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   }, null, 512), [
                     [_vModelCheckbox, c.value.media_types]
                   ]),
-                  _cache[26] || (_cache[26] = _createTextVNode("电视剧单集", -1))
+                  _cache[30] || (_cache[30] = _createTextVNode("电视剧单集", -1))
                 ]),
                 _withDirectives(_createElementVNode("select", {
                   "onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => c.value.scope = $event),
                   "aria-label": "自动监控范围"
-                }, [..._cache[27] || (_cache[27] = [
+                }, [..._cache[31] || (_cache[31] = [
                   _createElementVNode("option", { value: "all" }, "全部标题", -1),
                   _createElementVNode("option", { value: "include" }, "只处理指定标题", -1)
                 ])], 512), [
@@ -343,7 +368,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
               ]),
               !c.value.media_types.length ? (_openBlock(), _createElementBlock("small", _hoisted_22, "未选媒体类型，仅手动清理可用。")) : _createCommentVNode("", true),
               c.value.scope === "include" ? (_openBlock(), _createElementBlock("label", _hoisted_23, [
-                _cache[28] || (_cache[28] = _createTextVNode("指定标题", -1)),
+                _cache[32] || (_cache[32] = _createTextVNode("指定标题", -1)),
                 _withDirectives(_createElementVNode("textarea", {
                   "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => c.value.include_titles = $event),
                   rows: "3",
@@ -353,7 +378,7 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 ])
               ])) : _createCommentVNode("", true),
               _createElementVNode("label", _hoisted_24, [
-                _cache[29] || (_cache[29] = _createTextVNode("永久保留（自动和手动均跳过）", -1)),
+                _cache[33] || (_cache[33] = _createTextVNode("永久保留（自动和手动均跳过）", -1)),
                 _withDirectives(_createElementVNode("textarea", {
                   "onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => c.value.exclude_titles = $event),
                   rows: "2",
@@ -362,23 +387,98 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   [_vModelText, c.value.exclude_titles]
                 ])
               ]),
-              _cache[30] || (_cache[30] = _createElementVNode("small", null, "同名剧建议使用 series:剧目ID。手动选剧独立于自动监控的类型和指定标题。", -1))
+              _cache[34] || (_cache[34] = _createElementVNode("small", null, "同名剧建议使用 series:剧目ID。手动选剧独立于自动监控的类型和指定标题。", -1))
             ]),
-            _createElementVNode("div", _hoisted_25, [
-              _cache[32] || (_cache[32] = _createElementVNode("p", { class: "sub grow" }, "更改启用状态、预演模式或监控规则会清空待删除队列。", -1)),
+            _createElementVNode("section", _hoisted_25, [
+              _createElementVNode("h3", null, [
+                _createElementVNode("label", _hoisted_26, [
+                  _withDirectives(_createElementVNode("input", {
+                    type: "checkbox",
+                    "onUpdate:modelValue": _cache[12] || (_cache[12] = ($event) => c.value.sync_sources = $event)
+                  }, null, 512), [
+                    [_vModelCheckbox, c.value.sync_sources]
+                  ]),
+                  _cache[35] || (_cache[35] = _createTextVNode("同步删除源文件", -1))
+                ])
+              ]),
+              !c.value.sync_sources ? (_openBlock(), _createElementBlock("small", _hoisted_27, "仅请求媒体服务器删除条目，插件不清理下载目录或网盘。")) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+                _createElementVNode("p", {
+                  class: _normalizeClass(["note", c.value.dry_run ? "safe" : "danger"])
+                }, " 手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM 还会删除挂载网盘中的视频和原始指针。 ", 2),
+                c.value.servers.length !== 1 ? (_openBlock(), _createElementBlock("small", _hoisted_28, "请在上方只选一台服务器，避免跨服务器误删。")) : _createCommentVNode("", true),
+                _createElementVNode("label", _hoisted_29, [
+                  _cache[36] || (_cache[36] = _createTextVNode("硬链接映射 ", -1)),
+                  _withDirectives(_createElementVNode("textarea", {
+                    required: "",
+                    "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => c.value.source_maps = $event),
+                    rows: "4",
+                    placeholder: "资源库目录|下载目录"
+                  }, null, 512), [
+                    [
+                      _vModelText,
+                      c.value.source_maps,
+                      void 0,
+                      { trim: true }
+                    ]
+                  ])
+                ]),
+                _cache[39] || (_cache[39] = _createElementVNode("small", null, "每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM 的下载目录填生成器输出根目录。匹配失败会跳过整项。", -1)),
+                !c.value.source_maps ? (_openBlock(), _createElementBlock("div", _hoisted_30, [
+                  _createElementVNode("button", {
+                    class: "action",
+                    type: "button",
+                    onClick: fillPaths
+                  }, "填入 /library 和夸克网盘示例")
+                ])) : _createCommentVNode("", true),
+                _createElementVNode("label", _hoisted_31, [
+                  _cache[37] || (_cache[37] = _createTextVNode("OpenList 直链前缀（仅 STRM） ", -1)),
+                  _withDirectives(_createElementVNode("input", {
+                    "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => c.value.openlist_prefix = $event),
+                    type: "url",
+                    required: !!c.value.openlist_mount,
+                    placeholder: "http://主机:5244/d/夸克网盘/MediaLibrary"
+                  }, null, 8, _hoisted_32), [
+                    [
+                      _vModelText,
+                      c.value.openlist_prefix,
+                      void 0,
+                      { trim: true }
+                    ]
+                  ])
+                ]),
+                _createElementVNode("label", _hoisted_33, [
+                  _cache[38] || (_cache[38] = _createTextVNode("对应的 MoviePilot 可写挂载目录 ", -1)),
+                  _withDirectives(_createElementVNode("input", {
+                    "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => c.value.openlist_mount = $event),
+                    required: !!c.value.openlist_prefix,
+                    placeholder: "/NetDisk/夸克网盘/MediaLibrary"
+                  }, null, 8, _hoisted_34), [
+                    [
+                      _vModelText,
+                      c.value.openlist_mount,
+                      void 0,
+                      { trim: true }
+                    ]
+                  ])
+                ]),
+                _cache[40] || (_cache[40] = _createElementVNode("small", null, "直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。", -1))
+              ], 64))
+            ]),
+            _createElementVNode("div", _hoisted_35, [
+              _cache[42] || (_cache[42] = _createElementVNode("p", { class: "sub grow" }, "更改启用状态、预演模式、同步或监控规则会清空待删除队列。", -1)),
               _createElementVNode("button", {
                 class: "action",
                 type: "button",
-                onClick: _cache[12] || (_cache[12] = ($event) => emit("switch"))
+                onClick: _cache[16] || (_cache[16] = ($event) => emit("switch"))
               }, "查看数据"),
               _createElementVNode("button", {
                 class: "action primary",
                 type: "submit",
-                disabled: !state.value
+                disabled: !state.value || c.value.sync_sources && c.value.servers.length !== 1
               }, [
                 _createVNode(_unref(Save), { size: 16 }),
-                _cache[31] || (_cache[31] = _createTextVNode("保存设置", -1))
-              ], 8, _hoisted_26)
+                _cache[41] || (_cache[41] = _createTextVNode("保存设置", -1))
+              ], 8, _hoisted_36)
             ])
           ], 32)
         ]),
@@ -388,6 +488,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-143d7f31"]]);
+const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8d1860cc"]]);
 
 export { Config as default };

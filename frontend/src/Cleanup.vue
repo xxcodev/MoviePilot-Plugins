@@ -28,6 +28,7 @@ interface Catalog {
   more: boolean
 }
 interface Episode extends User {
+  targets?: string[]
   source: string
   format: string
   code: string
@@ -80,6 +81,7 @@ const visible = computed(() =>
 )
 const choices = computed(() => visible.value.filter((r) => !r.reason).map((r) => r.id))
 const completed = computed(() => Object.keys(results.value).length)
+const partial = computed(() => Object.values(results.value).filter((r) => r.status === '部分完成').length)
 const skipped = computed(() => Object.values(results.value).filter((r) => r.status === '已跳过').length)
 const step = computed(() => (running.value || completed.value ? 3 : preview.value ? 2 : 1))
 const checkedRows = computed(() => visible.value.filter((r) => selected.value.includes(r.id)))
@@ -193,6 +195,10 @@ async function execute() {
         episode,
         mode: plan.mode,
       })
+      if (results.value[episode].status === '部分完成') {
+        error.value = '源文件清理未完成，已停止后续请求。请核对下方结果和挂载权限。'
+        break
+      }
     }
   } catch (e) {
     error.value = errorMessage(e) + '。已停止后续请求，请核实当前单集状态后重新预览。'
@@ -350,7 +356,7 @@ watch(
               {{ completed }} / {{ selected.length }}</strong
             >
             <span class="grow"
-              >{{ dry ? '预演' : '已删除' }} {{ completed - skipped }} 集 · 跳过 {{ skipped }} 集</span
+              >{{ dry ? '预演' : '已删除' }} {{ completed - skipped - partial }} 集 · 跳过 {{ skipped }} 集<template v-if="partial"> · 部分完成 {{ partial }} 集</template></span
             >
             <button v-if="running" class="action" :disabled="stopped" @click="stopped = true">
               {{ stopped ? '正在停止' : '停止后续处理' }}
@@ -358,7 +364,10 @@ watch(
           </div>
           <progress :value="completed" :max="selected.length"></progress>
         </div>
-        <p v-if="checkedRows.some((r) => r.format === 'STRM')" class="sub">
+        <p v-if="step === 2 && checkedRows.some((r) => r.targets?.length)" class="note" :class="dry ? 'safe' : 'danger'">
+          {{ dry ? '预演不删除文件。' : '将同步删除下方列出的源文件。' }}请核对下载原件和网盘视频路径。
+        </p>
+        <p v-else-if="step === 2 && checkedRows.some((r) => r.format === 'STRM')" class="sub">
           STRM 是播放指针，删除它不一定会清理云端源文件。
         </p>
         <div v-if="!currentSource" class="empty">
@@ -397,15 +406,17 @@ watch(
               <b class="code">{{ r.code }}</b>
               <span class="grow"
                 >{{ r.name }}<small>{{ r.format }} · ID {{ r.source }}</small
+                ><small v-for="path in r.targets" :key="path">源文件 · {{ path }}</small
+                ><small v-if="r.reason">{{ r.reason }}</small
                 ><small v-if="results[r.id]">{{ results[r.id].reason }}</small></span
               >
               <span
                 v-if="step === 3"
                 class="tag"
-                :class="{ safe: results[r.id] && results[r.id].status !== '已跳过' }"
+                :class="{ safe: ['预演', '已执行'].includes(results[r.id]?.status), danger: results[r.id]?.status === '部分完成' }"
                 >{{ results[r.id]?.status || '未处理' }}</span
               >
-              <span v-else-if="r.reason" class="tag">{{ r.reason }}</span
+              <span v-else-if="r.reason" class="tag">跳过</span
               ><small v-else>{{ r.date }}</small>
             </label>
           </div>
@@ -593,6 +604,11 @@ watch(
     600 13px ui-monospace,
     monospace;
   color: var(--accent);
+}
+.rowitem .grow small {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .rowitem:has(input:checked) {
   background: var(--tint);

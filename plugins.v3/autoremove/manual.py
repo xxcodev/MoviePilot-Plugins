@@ -8,6 +8,7 @@ import secrets
 import time
 from typing import Any, Dict, List, Optional
 
+from . import sources as source_files
 from .core import clean_text, matches_scope, split_lines
 
 
@@ -123,6 +124,7 @@ class Preview:
     providers: dict
     mode: str
     episodes: Dict[str, dict]
+    plans: dict = field(default_factory=dict)
     claimed: set = field(default_factory=set)
     invalid: set = field(default_factory=set)
 
@@ -244,7 +246,8 @@ class EmbyCleanup:
                 if _same_show(primary, other):
                     sources[sid] = other
         sessions = self.plugin._request_sessions(conn[0])
-        choices, rows = {}, []
+        choices, rows, plans = {}, [], {}
+        resolver = source_files.Resolver(self.plugin._config)
         unknown = ignored = 0
         paths = set()
         duplicates = set()
@@ -257,24 +260,33 @@ class EmbyCleanup:
             if self.plugin._manual is not self:
                 raise CleanupError("设置已变化，请重新打开插件")
             mode = "preview" if self.plugin._config["dry_run"] else "delete"
-            for eid, e in entries.items():
-                sid = str(e.get("SeriesId") or "")
-                if sid not in sources:
-                    ignored += 1
-                    continue
-                data = _user_data(e, sel.user)
-                if data.get("Played") is not True:
-                    unknown += int(data.get("Played") is not False)
-                    continue
-                reason = self._reason(e, sel, title, sessions)
-                if e.get("Path") in duplicates:
-                    reason = "多集共用文件"
-                if not reason:
-                    choices[eid] = self._identity(e, sel.user)
-                rows.append({"id": eid, "source": sid, "format": _format_label(e),
-                             "code": _episode_code(e), "name": e.get("Name") or "未命名单集",
-                             "season": _number(e.get("ParentIndexNumber")), "reason": reason,
-                             "date": str(data.get("LastPlayedDate") or "")[:10]})
+        for eid, e in entries.items():
+            sid = str(e.get("SeriesId") or "")
+            if sid not in sources:
+                ignored += 1
+                continue
+            data = _user_data(e, sel.user)
+            if data.get("Played") is not True:
+                unknown += int(data.get("Played") is not False)
+                continue
+            reason = self._reason(e, sel, title, sessions)
+            if e.get("Path") in duplicates:
+                reason = "多集共用文件"
+            if not reason and resolver.config["sync_sources"]:
+                try:
+                    plans[eid] = resolver.plan(sel.server, e.get("Path"))
+                except source_files.SourceError as exc:
+                    reason = str(exc)
+            if not reason:
+                choices[eid] = self._identity(e, sel.user)
+            rows.append({"id": eid, "source": sid, "format": _format_label(e),
+                         "targets": source_files.paths(plans.get(eid)),
+                         "code": _episode_code(e), "name": e.get("Name") or "未命名单集",
+                         "season": _number(e.get("ParentIndexNumber")), "reason": reason,
+                         "date": str(data.get("LastPlayedDate") or "")[:10]})
+        with self.plugin._lock:
+            if self.plugin._manual is not self:
+                raise CleanupError("设置已变化，请重新打开插件")
             rows.sort(key=lambda r: (r["season"] if r["season"] is not None else -1,
                                      _number(entries[r["id"]].get("IndexNumber")) or 0, r["id"]))
             now = time.monotonic()
@@ -285,7 +297,7 @@ class EmbyCleanup:
                     self.previews.pop(next(iter(self.previews)))
                 self.previews[ticket] = Preview(
                     now + 600, sel, conn[1], title,
-                    {sid: _providers(show) for sid, show in sources.items()}, mode, choices)
+                    {sid: _providers(show) for sid, show in sources.items()}, mode, choices, plans)
         return {"ticket": ticket, "mode": mode, "title": title, "rows": rows,
                 "total": len(entries) - ignored, "unknown": unknown, "ignored": ignored,
                 "sources": [{"id": sid, "count": len(part),
@@ -332,6 +344,7 @@ class EmbyCleanup:
             if (len(items) != 1 or str(items[0].get("Id")) != eid or items[0].get("Type") != "Episode"
                     or self._identity(items[0], sel.user) != expected):
                 raise CleanupError("单集、路径或播放记录已变化")
+            source_files.Resolver(p._config).recheck_references(sel.server, expected["Path"], preview.plans.get(eid))
             sessions = p._request_sessions(conn[0])
             with p._lock:
                 if (p._manual is not self or self.previews.get(action.ticket) is not preview
@@ -342,19 +355,17 @@ class EmbyCleanup:
                     raise CleanupError("预览后检测到播放或删除，请重新预览")
                 reason = self._reason(items[0], sel, preview.title, sessions)
                 if not reason:
-                    if action.mode == "preview":
-                        status, reason = "预演", "未发送删除请求"
-                    else:
-                        try:
-                            p._remove_item(conn[1], conn[2], eid)
-                        except CleanupError:
-                            raise
-                        except Exception as exc:
-                            raise CleanupError("删除请求结果未知，请在 Emby 中核实") from exc
-                        status, reason = "已执行", "Emby 已确认删除"
+                    try:
+                        status, reason = p._cleanup(conn[1], conn[2], sel.server, items[0],
+                                                    preview.plans.get(eid), action.mode == "preview")
+                    except (CleanupError, source_files.SourceError):
+                        raise
+                    except Exception as exc:
+                        raise CleanupError("删除请求结果未知，请在 Emby 中核实") from exc
+                    if action.mode == "delete":
                         self.invalidate(sel.server, eid)
                         p._pending.pop(key, None)
-        except CleanupError as exc:
+        except (CleanupError, source_files.SourceError) as exc:
             reason = str(exc)
         except Exception:
             reason = "Emby 请求失败，请检查媒体库和服务器权限"

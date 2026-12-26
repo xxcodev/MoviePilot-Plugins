@@ -9,7 +9,7 @@ const html = `<!doctype html><meta charset="utf-8">
 <div id="app"></div>
 <script type="module">
 import * as Vue from '/vue.js'
-import * as remote from '/plugins/AutoRemove/dist/assets/remoteEntry.js?v=1.1.1'
+import * as remote from '/plugins/AutoRemove/dist/assets/remoteEntry.js?v=1.2.0'
 remote.init({vue:{[Vue.version]:{get:async()=>()=>Vue}}})
 const config=location.search.includes('config'), live=location.search.includes('live')
 const component=(await remote.get(config?'./Config':'./Page'))()
@@ -24,7 +24,7 @@ const api={
     window.calls.push([url,b])
     if(url.endsWith('/series'))return data({items:shows.map((name,i)=>({name,id:String(i+1),year:2026-i})).filter(s=>s.name.includes(b.query)),total:shows.length})
     if(url.endsWith('/preview'))return data({ticket:'test',mode:live?'delete':'preview',title:shows[b.series-1],total:24,unknown:0,ignored:0,sources:[{id:b.series,formats:['STRM'],count:14},{id:'other',formats:['MKV'],count:10}],
-      rows:['序章','入海','海岸线','新的旅程','终点'].map((name,i)=>({id:String(20+i),source:i===4?'other':b.series,format:i===4?'MKV':'STRM',season:i<4?1:2,code:'S0'+(i<4?1:2)+'E0'+(i+1),name,date:'2026-04-11',reason:i===2?'正在播放':''}))})
+      rows:['序章','入海','海岸线','新的旅程','终点'].map((name,i)=>({id:String(20+i),source:i===4?'other':b.series,format:i===4?'MKV':'STRM',season:i<4?1:2,code:'S0'+(i<4?1:2)+'E0'+(i+1),name,targets:live&&i!==4&&i!==2?['/NetDisk/夸克网盘/MediaLibrary/剧集/'+i+'.mkv','/library/下载/strm/QuarkStrm/'+i+'.strm']:[],date:'2026-04-11',reason:i===2?'正在播放':''}))})
     if(url.endsWith('/execute'))return data({status:live?'已执行':'预演',reason:'模拟结果'})
     if(url.endsWith('/cancel')){status.queue=[];return data(null)}
     throw Error('Unexpected route')
@@ -87,7 +87,7 @@ try {
     await page.locator('.show').getByText('山海之间').click()
     await page.getByText('正在播放').waitFor()
     await snap(mode + '-episode')
-    await page.getByText(/STRM 是播放指针/).waitFor()
+    await page.getByText(mode === 'live' ? /将同步删除下方/ : /STRM 是播放指针/).waitFor()
     await btn('MKV · ID other · 10 集').click()
     await page.getByText('终点').waitFor()
     assert.equal(await page.getByText('序章').count(), 0)
@@ -113,7 +113,13 @@ try {
     await page.goto(base + '/?config')
     await btn('保存设置').waitFor()
     await snap(mode + '-config')
+    await page.getByLabel('同步删除源文件').check()
+    await btn('填入 /library 和夸克网盘示例').click()
+    await page.getByLabel(/OpenList 直链前缀/).fill('http://openlist.invalid:5244/d/夸克网盘/MediaLibrary')
+    await snap(mode + '-sources')
     await btn('保存设置').click()
+    assert.equal(await page.evaluate(() => window.saved.sync_sources), true)
+    assert.equal(await page.evaluate(() => window.saved.source_maps.split('\n').length), 3)
     assert.equal(await page.evaluate(() => window.saved.exclude_titles), '保留')
   }
   assert.deepEqual(errors, [])

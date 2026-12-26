@@ -22,7 +22,8 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-from .manual import Action, CleanupError, EmbyCleanup, Search, Selection
+from . import sources
+from .manual import _file_reason, Action, CleanupError, EmbyCleanup, Search, Selection
 from .core import clean_text, media_kind, matches_scope, parse_percent, percent_from_ticks, split_lines
 
 try:
@@ -103,14 +104,22 @@ class AutoRemove(_PluginBase):
     plugin_name = "播放后自动删除"
     plugin_desc = "按播放进度延迟清理 Emby / Jellyfin，重播自动取消。支持按 Emby 用户选剧，立即清理已看单集。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.1.1"
+    plugin_version = "1.2.0"
     plugin_author = "xcodev"
     author_url = "https://github.com/xxcodev"
     plugin_config_prefix = "autoremove_"
     plugin_order = 50
     auth_level = 1
 
+    _SOURCE_DEFAULTS = {
+        "sync_sources": False,
+        "source_maps": "",
+        "openlist_prefix": "",
+        "openlist_mount": "",
+    }
+
     _DEFAULTS: Dict[str, Any] = {
+        **_SOURCE_DEFAULTS,
         "enabled": False,
         "servers": [],
         "scope": "all",
@@ -153,6 +162,9 @@ class AutoRemove(_PluginBase):
             history = self.get_data("history") or []
             self._history = list(history)[-200:] if isinstance(history, list) else []
             rules = {k: self._config[k] for k in self._DEFAULTS if k not in ("notify", "poll_seconds")}
+            if not rules["sync_sources"]:
+                for field in self._SOURCE_DEFAULTS:
+                    rules.pop(field)
             if self.get_data("rules") != rules:
                 for task in self._pending.values():
                     self._record_history(task, "已取消", "监控规则或模式变更")
@@ -264,6 +276,7 @@ class AutoRemove(_PluginBase):
                 "percent": self._config["watch_percent"], "delay": self._config["delay_minutes"],
                 "queue": [{"key": t["key"], "server": t.get("server", ""),
                            "title": " ".join(filter(None, [t.get("series_name"), t.get("title")])),
+                           "targets": sources.paths(t.get("source_plan")),
                            "percent": t.get("percentage", 0), "due": self._format_time(t["delete_at"])}
                           for t in sorted(self._pending.values(), key=lambda t: t["delete_at"])],
                 "records": list(reversed(self._history)),
@@ -530,7 +543,7 @@ class AutoRemove(_PluginBase):
                     self._cancel_pending_locked(key, "检测到正在播放")
                     self._persist()
                     continue
-                if self._config["dry_run"] or task.get("preview", True):
+                if not self._config["sync_sources"] and (self._config["dry_run"] or task.get("preview", True)):
                     self._pending.pop(key)
                     self._record_history(task, "预演", "已到期，未删除")
                     self._persist()
@@ -575,23 +588,42 @@ class AutoRemove(_PluginBase):
                    "series_id": entry.get("SeriesId")}
         if media_type not in self._config["media_types"] or not self._matches(item_id=item_id, item=current):
             raise RuntimeError("已不符合监控规则")
+        if self._config["sync_sources"]:
+            reason = _file_reason(entry)
+            if reason:
+                raise RuntimeError(reason)
+            sources.Resolver(self._config).recheck_references(task["server"], task["path"], task.get("source_plan"))
         sessions = self._request_sessions(info)
         with self._lock:
             key = task["key"]
-            if (not self._enabled or self._config["dry_run"] or task.get("preview", True)
-                    or self._pending.get(key) is not task):
+            if not self._enabled or self._pending.get(key) is not task:
                 return
             if self._playing(task["server"], item_id, sessions):
                 self._cancel_pending_locked(key, "删除前检测到再次播放")
                 self._persist()
                 return
-            self._remove_item(base, token, item_id)
-            self._manual.invalidate(task["server"], item_id)
+            preview = self._config["dry_run"] or task.get("preview", True)
+            status, reason = self._cleanup(base, token, task["server"], entry, task.get("source_plan"), preview)
+            if not preview:
+                self._manual.invalidate(task["server"], item_id)
             self._pending.pop(key)
-            self._record_history(task, "已执行", "媒体服务器返回删除成功")
+            self._record_history(task, status, reason)
             self._persist()
-            if self._config["notify"]:
-                self._notify("自动删除完成", task["title"])
+            if self._config["notify"] and not preview:
+                self._notify("自动删除" + status, task["title"] + "\n" + reason)
+
+    def _cleanup(self, base, token, server, entry, plan, preview):
+        """Shared final check under the plugin lock for both deletion flows."""
+        if self._config["sync_sources"]:
+            if not plan:
+                raise CleanupError("缺少源文件核验记录")
+            sources.Resolver(self._config).plan(server, entry["Path"], plan)
+        elif plan:
+            raise CleanupError("同步删除设置已变化")
+        if preview:
+            return "预演", "未发送删除请求" + ("，拟同步删除 " + "、".join(sources.paths(plan)) if plan else "")
+        self._remove_item(base, token, str(entry["Id"]))
+        return sources.finish(plan) if plan else ("已执行", "媒体服务器返回删除成功")
 
     def _playing(self, server: str, item_id: str, sessions: List[dict]) -> bool:
         key = self._item_key(server, item_id)
@@ -723,6 +755,12 @@ class AutoRemove(_PluginBase):
         key = str(task.get("key") or "")
         if not key or key in self._pending:
             return
+        if self._config["sync_sources"]:
+            try:
+                task["source_plan"] = sources.Resolver(self._config).plan(task["server"], task["path"])
+            except sources.SourceError as exc:
+                self._record_history(task, "已跳过", str(exc))
+                return
         task["preview"] = self._config["dry_run"]
         self._pending[key] = task
         logger.info(f"已安排延迟删除：{task.get('title')}，将在 {self._format_time(task.get('delete_at'))} 执行")
@@ -821,6 +859,7 @@ class AutoRemove(_PluginBase):
     @staticmethod
     def _normalise_config(config: Dict[str, Any]) -> Dict[str, Any]:
         out = dict(config)
+        out["sync_sources"] = out.get("sync_sources") is True
         out["enabled"] = AutoRemove._as_bool(out.get("enabled"))
         servers = out.get("servers") or []
         if isinstance(servers, str):

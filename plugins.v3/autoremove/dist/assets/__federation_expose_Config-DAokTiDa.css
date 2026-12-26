@@ -1,31 +1,31 @@
 
-.ar-ui .switches[data-v-143d7f31] {
+.ar-ui .switches[data-v-8d1860cc] {
   gap: 14px 24px;
 }
-.numbers[data-v-143d7f31] {
+.numbers[data-v-8d1860cc] {
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.ar-ui select[data-v-143d7f31] {
+.ar-ui select[data-v-8d1860cc] {
   margin-left: auto;
   width: auto;
   font-size: 13px;
 }
-.ar-ui h3 svg[data-v-143d7f31] {
+.ar-ui h3 svg[data-v-8d1860cc] {
   color: var(--accent);
 }
 @container (max-width:480px) {
-.numbers[data-v-143d7f31] {
+.numbers[data-v-8d1860cc] {
     gap: 6px;
 }
-.ar-ui .field[data-v-143d7f31] {
+.ar-ui .field[data-v-8d1860cc] {
     font-size: 12px;
 }
-.ar-ui select[data-v-143d7f31] {
+.ar-ui select[data-v-8d1860cc] {
     width: 100%;
 }
-.ar-ui .sticky p[data-v-143d7f31] {
+.ar-ui .sticky p[data-v-8d1860cc] {
     flex-basis: 100%;
 }
 }
