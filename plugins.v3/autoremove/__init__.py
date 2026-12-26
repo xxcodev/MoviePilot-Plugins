@@ -23,7 +23,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 from . import sources
-from .manual import _file_reason, Action, CleanupError, EmbyCleanup, Search, Selection
+from .manual import _file_reason, Action, CleanupError, EmbyCleanup, LocationRequest, Search, Selection
 from .core import clean_text, media_kind, matches_scope, parse_percent, percent_from_ticks, split_lines
 
 try:
@@ -104,7 +104,7 @@ class AutoRemove(_PluginBase):
     plugin_name = "播放后自动删除"
     plugin_desc = "按播放进度延迟清理 Emby / Jellyfin，重播自动取消。支持按 Emby 用户选剧，立即清理已看单集。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.2.0"
+    plugin_version = "1.3.0"
     plugin_author = "xcodev"
     author_url = "https://github.com/xxcodev"
     plugin_config_prefix = "autoremove_"
@@ -237,6 +237,8 @@ class AutoRemove(_PluginBase):
         return [
             route("/emby/users", self.api_users, "GET", "列出 Emby 用户"),
             route("/emby/series", self.api_series, "POST", "分页查找 Emby 剧目"),
+            route("/emby/sources", self.api_sources, "POST", "查看媒体来源与已看进度"),
+            route("/emby/locations", self.api_locations, "POST", "只读核对来源目录或单集路径"),
             route("/emby/preview", self.api_preview, "POST", "预览本剧已看单集"),
             route("/emby/execute", self.api_execute, "POST", "核验并处理预览中的单集"),
             route("/status", self.api_status, "GET", "获取自动删除状态"),
@@ -259,6 +261,12 @@ class AutoRemove(_PluginBase):
 
     def api_series(self, payload: Search) -> Dict[str, Any]:
         return self._manual_response(self._manual.series, payload)
+
+    def api_sources(self, payload: Selection) -> Dict[str, Any]:
+        return self._manual_response(self._manual.sources, payload)
+
+    def api_locations(self, payload: LocationRequest) -> Dict[str, Any]:
+        return self._manual_response(self._manual.locations, payload)
 
     def api_preview(self, payload: Selection) -> Dict[str, Any]:
         return self._manual_response(self._manual.preview, payload)

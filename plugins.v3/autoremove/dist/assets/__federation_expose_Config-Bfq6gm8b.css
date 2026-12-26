@@ -1,0 +1,38 @@
+
+.mapping summary[data-v-5a1d515d] {
+  color: var(--accent);
+  cursor: pointer;
+}
+.mapping .stack[data-v-5a1d515d] {
+  margin-top: 12px;
+}
+.ar-ui .switches[data-v-5a1d515d] {
+  gap: 14px 24px;
+}
+.numbers[data-v-5a1d515d] {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ar-ui select[data-v-5a1d515d] {
+  margin-left: auto;
+  width: auto;
+  font-size: 13px;
+}
+.ar-ui h3 svg[data-v-5a1d515d] {
+  color: var(--accent);
+}
+@container (max-width:480px) {
+.numbers[data-v-5a1d515d] {
+    gap: 6px;
+}
+.ar-ui .field[data-v-5a1d515d] {
+    font-size: 12px;
+}
+.ar-ui select[data-v-5a1d515d] {
+    width: 100%;
+}
+.ar-ui .sticky p[data-v-5a1d515d] {
+    flex-basis: 100%;
+}
+}

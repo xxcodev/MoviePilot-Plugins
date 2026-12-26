@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+from pathlib import Path
 import re
 import secrets
 import time
@@ -106,6 +107,12 @@ class Search:
     user: str
     query: str = ""
     start: int = 0
+
+
+@dataclass
+class LocationRequest(Selection):
+    source: str
+    episode: str = ""
 
 
 @dataclass
@@ -228,7 +235,7 @@ class EmbyCleanup:
             "played_at": data.get("LastPlayedDate"), "plays": data.get("PlayCount"),
         }
 
-    def preview(self, sel: Selection):
+    def _inventory(self, sel: Selection):
         conn = self._connection(sel.server)
         primary = self._show(conn, sel, sel.series)
         title = primary["Name"]
@@ -245,6 +252,48 @@ class EmbyCleanup:
                     continue
                 if _same_show(primary, other):
                     sources[sid] = other
+        return conn, title, entries, sources
+
+    @staticmethod
+    def _summary(entries, sources, user):
+        for sid, show in sources.items():
+            part = [e for e in entries.values() if str(e.get("SeriesId")) == sid]
+            if not part:
+                continue
+            watched = [e for e in part if _user_data(e, user).get("Played") is True]
+            numbered = [e for e in watched if _number(e.get("IndexNumber")) is not None]
+            latest = max(numbered, key=lambda e: (_number(e.get("ParentIndexNumber")) or 0,
+                                                   e["IndexNumber"]), default=None)
+            yield {"id": sid, "year": _number(show.get("ProductionYear")), "count": len(part),
+                   "formats": sorted({_format_label(e) for e in part}), "played": len(watched),
+                   "highest": _episode_code(latest) if latest else ""}
+
+    def sources(self, sel: Selection):
+        _, title, entries, sources = self._inventory(sel)
+        return {"title": title, "sources": list(self._summary(entries, sources, sel.user))}
+
+    def locations(self, req: LocationRequest):
+        # Only resolve paths supplied by Emby for this user's verified source.
+        _, _, entries, sources = self._inventory(req)
+        if req.source not in sources:
+            raise CleanupError("无法核实该媒体来源")
+        resolver = source_files.Resolver(self.plugin._config)
+        result, warnings = {}, set()
+        for eid, e in entries.items():
+            if str(e.get("SeriesId")) != req.source or (req.episode and eid != req.episode):
+                continue
+            locations, warning = resolver.describe(req.server, e.get("Path"))
+            if warning:
+                warnings.add(warning)
+            for label, path in locations:
+                value = path if req.episode else str(Path(path).parent)
+                result[label, value] = {"label": label, "path": value}
+        if not result and not warnings:
+            raise CleanupError("来源或单集已变化，请重新预览")
+        return {"items": list(result.values()), "warnings": sorted(warnings)}
+
+    def preview(self, sel: Selection):
+        conn, title, entries, sources = self._inventory(sel)
         sessions = self.plugin._request_sessions(conn[0])
         choices, rows, plans = {}, [], {}
         resolver = source_files.Resolver(self.plugin._config)
@@ -281,6 +330,7 @@ class EmbyCleanup:
                 choices[eid] = self._identity(e, sel.user)
             rows.append({"id": eid, "source": sid, "format": _format_label(e),
                          "targets": source_files.paths(plans.get(eid)),
+                         "library": plans[eid]["library"] if eid in plans else "",
                          "code": _episode_code(e), "name": e.get("Name") or "未命名单集",
                          "season": _number(e.get("ParentIndexNumber")), "reason": reason,
                          "date": str(data.get("LastPlayedDate") or "")[:10]})
@@ -300,10 +350,7 @@ class EmbyCleanup:
                     {sid: _providers(show) for sid, show in sources.items()}, mode, choices, plans)
         return {"ticket": ticket, "mode": mode, "title": title, "rows": rows,
                 "total": len(entries) - ignored, "unknown": unknown, "ignored": ignored,
-                "sources": [{"id": sid, "count": len(part),
-                             "formats": sorted({_format_label(e) for e in part})}
-                            for sid in sources
-                            if (part := [e for e in entries.values() if str(e.get("SeriesId")) == sid])]}
+                "sources": list(self._summary(entries, sources, sel.user))}
 
     def invalidate(self, server: str, eid: str):
         """持锁调用。预览后检测到重播或其他任务已删除该单集时，旧选择失效。"""

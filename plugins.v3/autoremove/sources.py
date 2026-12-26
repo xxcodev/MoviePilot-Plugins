@@ -164,20 +164,56 @@ class Resolver:
             except (OSError, ValueError) as exc:
                 raise SourceError("无法复核 STRM 生成目录") from exc
 
-    def _index(self, root):
-        if root not in self.indexes:
+    def _index(self, root, strm=False):
+        if (root, strm) not in self.indexes:
             index = {}
             with _parent(root / "file"):
                 for folder, _, files in os.walk(root, onerror=_raise_io):
                     for name in files:
                         path = Path(folder) / name
-                        if path.suffix.lower() not in _VIDEO:
+                        if path.suffix.lower() not in ({".strm"} if strm else _VIDEO):
                             continue
                         s = path.lstat()
                         if stat.S_ISREG(s.st_mode) and s.st_nlink == 2:
                             index[(s.st_dev, s.st_ino)] = path
-            self.indexes[root] = index
-        return self.indexes[root]
+            self.indexes[root, strm] = index
+        return self.indexes[root, strm]
+
+    def describe(self, server, raw):
+        """Read-only inspection. Never return a URL, signed query or deletion plan."""
+        locations = []
+        try:
+            if not isinstance(raw, str) or "?" in raw or "://" in raw:
+                raise SourceError("无法展示此媒体地址")
+            path = _path(raw)
+            strm = path.suffix.lower() == ".strm"
+            locations.append(("资源库 STRM" if strm else "资源库视频", str(path)))
+            if not self.config.get("source_maps"):
+                raise SourceError("请在设置中填写硬链接映射，可保持同步删除关闭")
+            if self.config["servers"] != [server]:
+                raise SourceError("请在设置中只选择当前服务器以核对映射")
+            library, root = _mapping(self.config, server, path)
+            if library != path:
+                locations.append(("容器内路径", str(library)))
+            key = _check(library, 2, writable=False)
+            original = self._index(root, strm).get(tuple(key[:2]))
+            if (not original or original == library or (original.suffix.lower() == ".strm") != strm
+                    or _check(original, 2, writable=False) != key):
+                raise SourceError("未找到对应的原始硬链接")
+            locations[0] = ("资源库 STRM" if strm else "资源库硬链接", str(path))
+            locations.append(("原始 STRM" if strm else "下载源文件", str(original)))
+            if strm:
+                if not self.config.get("openlist_prefix") or not self.config.get("openlist_mount"):
+                    raise SourceError("请配置 OpenList 直链前缀与挂载目录")
+                relative = _target(_read(library), self.config["openlist_prefix"])
+                video = _path(self.config["openlist_mount"]) / relative
+                _check(video, 1, writable=False)
+                locations.append(("网盘源视频", str(video)))
+            return locations, ""
+        except SourceError as exc:
+            return locations, str(exc)
+        except (OSError, ValueError, TypeError):
+            return locations, "无法核实路径，请检查挂载和读取权限"
 
     def plan(self, server, path, expected=None):
         try:

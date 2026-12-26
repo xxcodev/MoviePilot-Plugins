@@ -163,3 +163,40 @@ def test_two_column_mapping_nested_plain_url_and_appended_extension():
         assert plan["rows"][0]["targets"] == [str(video), str(raw)]
         assert f.run(plan)["data"]["status"] == "已执行"
         assert not link.exists() and not raw.exists() and not video.exists()
+
+
+def test_location_view_is_read_only_even_without_sync_or_write_access():
+    from autoremove.manual import LocationRequest
+    for cloud in (True, False):
+        with TemporaryDirectory() as tmp:
+            f, link, raw, video = setup(tmp, cloud)
+            f.p.init_plugin({**f.config, "sync_sources":False})
+            request = LocationRequest("TV", "u", "show", "show")
+            with patch("os.access", return_value=False), patch("os.unlink") as unlink:
+                dirs = f.p.api_locations(request)["data"]
+                assert not dirs["warnings"], dirs
+                assert not any("secret" in item["path"] for item in dirs["items"])
+                assert [item["path"] for item in dirs["items"]] == [
+                    "/media",str(link.parent),str(raw.parent)] + ([str(video.parent)] if cloud else [])
+                request.episode = "1"
+                files = f.p.api_locations(request)["data"]
+                assert [item["path"] for item in files["items"]] == [
+                    f.rows[0]["Path"],str(link),str(raw)] + ([str(video)] if cloud else [])
+                unlink.assert_not_called()
+            assert not f.p._manual.previews and not f.deleted and not f.p._history
+            assert link.exists() and raw.exists() and video.exists()
+
+
+def test_locations_preserve_strm_on_unavailable_cloud_and_hide_secrets():
+    from autoremove.manual import LocationRequest
+    with TemporaryDirectory() as tmp:
+        f, link, raw, video = setup(tmp, True)
+        req = LocationRequest("TV", "u", "show", "show", "1")
+        video.unlink()
+        result = f.p.api_locations(req)["data"]
+        assert result["items"][-1]["path"] == str(raw) and result["warnings"]
+        assert "secret" not in str(result)
+        f.rows[0]["Path"] = "https://host.invalid/d/1.mkv?sign=secret"
+        result = f.p.api_locations(req)["data"]
+        assert not result["items"] and "secret" not in str(result)
+        assert not f.deleted

@@ -24,9 +24,28 @@ class Source(TypedDict):
     id: str
     count: int
     formats: List[str]
+    year: Optional[int]
+    played: int
+    highest: str
+
+
+class Inventory(TypedDict):
+    title: str
+    sources: List[Source]
+
+
+class Location(TypedDict):
+    label: str
+    path: str
+
+
+class Locations(TypedDict):
+    items: List[Location]
+    warnings: List[str]
 
 
 class Episode(User):
+    library: str
     targets: List[str]
     source: str
     format: str
@@ -103,6 +122,8 @@ class Connection(TypedDict):
 MODELS = {
     "/emby/users": schemas.Response[List[User]],
     "/emby/series": schemas.Response[Catalog],
+    "/emby/sources": schemas.Response[Inventory],
+    "/emby/locations": schemas.Response[Locations],
     "/emby/preview": schemas.Response[Plan],
     "/emby/execute": schemas.Response[Result],
     "/status": schemas.Response[Detail],

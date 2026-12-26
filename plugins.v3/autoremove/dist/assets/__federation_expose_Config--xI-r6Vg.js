@@ -111,18 +111,21 @@ const _hoisted_24 = { class: "field" };
 const _hoisted_25 = { class: "panel stack" };
 const _hoisted_26 = { class: "line" };
 const _hoisted_27 = { key: 0 };
-const _hoisted_28 = {
-  key: 0,
+const _hoisted_28 = ["open"];
+const _hoisted_29 = { class: "stack" };
+const _hoisted_30 = {
+  key: 1,
   class: "danger"
 };
-const _hoisted_29 = { class: "field" };
-const _hoisted_30 = { key: 1 };
 const _hoisted_31 = { class: "field" };
 const _hoisted_32 = ["required"];
-const _hoisted_33 = { class: "field" };
-const _hoisted_34 = ["required"];
-const _hoisted_35 = { class: "sticky line wrap" };
-const _hoisted_36 = ["disabled"];
+const _hoisted_33 = { key: 2 };
+const _hoisted_34 = { class: "field" };
+const _hoisted_35 = ["required"];
+const _hoisted_36 = { class: "field" };
+const _hoisted_37 = ["required"];
+const _hoisted_38 = { class: "sticky line wrap" };
+const _hoisted_39 = ["disabled"];
 const {onMounted,ref,computed} = await importShared('vue');
 const _sfc_main = /* @__PURE__ */ _defineComponent({
   ...{ inheritAttrs: false },
@@ -401,71 +404,79 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                   _cache[35] || (_cache[35] = _createTextVNode("同步删除源文件", -1))
                 ])
               ]),
-              !c.value.sync_sources ? (_openBlock(), _createElementBlock("small", _hoisted_27, "仅请求媒体服务器删除条目，插件不清理下载目录或网盘。")) : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                _createElementVNode("p", {
-                  class: _normalizeClass(["note", c.value.dry_run ? "safe" : "danger"])
-                }, " 手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM 还会删除挂载网盘中的视频和原始指针。 ", 2),
-                c.value.servers.length !== 1 ? (_openBlock(), _createElementBlock("small", _hoisted_28, "请在上方只选一台服务器，避免跨服务器误删。")) : _createCommentVNode("", true),
-                _createElementVNode("label", _hoisted_29, [
-                  _cache[36] || (_cache[36] = _createTextVNode("硬链接映射 ", -1)),
-                  _withDirectives(_createElementVNode("textarea", {
-                    required: "",
-                    "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => c.value.source_maps = $event),
-                    rows: "4",
-                    placeholder: "资源库目录|下载目录"
-                  }, null, 512), [
-                    [
-                      _vModelText,
-                      c.value.source_maps,
-                      void 0,
-                      { trim: true }
-                    ]
-                  ])
-                ]),
-                _cache[39] || (_cache[39] = _createElementVNode("small", null, "每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM 的下载目录填生成器输出根目录。匹配失败会跳过整项。", -1)),
-                !c.value.source_maps ? (_openBlock(), _createElementBlock("div", _hoisted_30, [
-                  _createElementVNode("button", {
-                    class: "action",
-                    type: "button",
-                    onClick: fillPaths
-                  }, "填入 /library 和夸克网盘示例")
-                ])) : _createCommentVNode("", true),
-                _createElementVNode("label", _hoisted_31, [
-                  _cache[37] || (_cache[37] = _createTextVNode("OpenList 直链前缀（仅 STRM） ", -1)),
-                  _withDirectives(_createElementVNode("input", {
-                    "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => c.value.openlist_prefix = $event),
-                    type: "url",
-                    required: !!c.value.openlist_mount,
-                    placeholder: "http://主机:5244/d/夸克网盘/MediaLibrary"
-                  }, null, 8, _hoisted_32), [
-                    [
-                      _vModelText,
-                      c.value.openlist_prefix,
-                      void 0,
-                      { trim: true }
-                    ]
-                  ])
-                ]),
-                _createElementVNode("label", _hoisted_33, [
-                  _cache[38] || (_cache[38] = _createTextVNode("对应的 MoviePilot 可写挂载目录 ", -1)),
-                  _withDirectives(_createElementVNode("input", {
-                    "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => c.value.openlist_mount = $event),
-                    required: !!c.value.openlist_prefix,
-                    placeholder: "/NetDisk/夸克网盘/MediaLibrary"
-                  }, null, 8, _hoisted_34), [
-                    [
-                      _vModelText,
-                      c.value.openlist_mount,
-                      void 0,
-                      { trim: true }
-                    ]
-                  ])
-                ]),
-                _cache[40] || (_cache[40] = _createElementVNode("small", null, "直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。", -1))
-              ], 64))
+              !c.value.sync_sources ? (_openBlock(), _createElementBlock("small", _hoisted_27, "仅请求媒体服务器删除条目。可单独配置映射，供「查看目录」只读核对源文件。")) : _createCommentVNode("", true),
+              _createElementVNode("details", {
+                open: c.value.sync_sources,
+                class: "mapping"
+              }, [
+                _cache[41] || (_cache[41] = _createElementVNode("summary", null, "来源目录映射", -1)),
+                _createElementVNode("div", _hoisted_29, [
+                  c.value.sync_sources ? (_openBlock(), _createElementBlock("p", {
+                    key: 0,
+                    class: _normalizeClass(["note", c.value.dry_run ? "safe" : "danger"])
+                  }, " 手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM 还会删除挂载网盘中的视频和原始指针。 ", 2)) : _createCommentVNode("", true),
+                  c.value.servers.length !== 1 ? (_openBlock(), _createElementBlock("small", _hoisted_30, "请在上方只选一台服务器，才能核对来源映射。")) : _createCommentVNode("", true),
+                  _createElementVNode("label", _hoisted_31, [
+                    _cache[36] || (_cache[36] = _createTextVNode("硬链接映射 ", -1)),
+                    _withDirectives(_createElementVNode("textarea", {
+                      required: c.value.sync_sources,
+                      "onUpdate:modelValue": _cache[13] || (_cache[13] = ($event) => c.value.source_maps = $event),
+                      rows: "4",
+                      placeholder: "资源库目录|下载目录"
+                    }, null, 8, _hoisted_32), [
+                      [
+                        _vModelText,
+                        c.value.source_maps,
+                        void 0,
+                        { trim: true }
+                      ]
+                    ])
+                  ]),
+                  _cache[39] || (_cache[39] = _createElementVNode("small", null, "每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM 的下载目录填生成器输出根目录。匹配失败会跳过整项。", -1)),
+                  !c.value.source_maps ? (_openBlock(), _createElementBlock("div", _hoisted_33, [
+                    _createElementVNode("button", {
+                      class: "action",
+                      type: "button",
+                      onClick: fillPaths
+                    }, "填入 /library 和夸克网盘示例")
+                  ])) : _createCommentVNode("", true),
+                  _createElementVNode("label", _hoisted_34, [
+                    _cache[37] || (_cache[37] = _createTextVNode("OpenList 直链前缀（仅 STRM） ", -1)),
+                    _withDirectives(_createElementVNode("input", {
+                      "onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => c.value.openlist_prefix = $event),
+                      type: "url",
+                      required: !!c.value.openlist_mount,
+                      placeholder: "http://主机:5244/d/夸克网盘/MediaLibrary"
+                    }, null, 8, _hoisted_35), [
+                      [
+                        _vModelText,
+                        c.value.openlist_prefix,
+                        void 0,
+                        { trim: true }
+                      ]
+                    ])
+                  ]),
+                  _createElementVNode("label", _hoisted_36, [
+                    _cache[38] || (_cache[38] = _createTextVNode("MoviePilot 挂载目录（同步删除需可写） ", -1)),
+                    _withDirectives(_createElementVNode("input", {
+                      "onUpdate:modelValue": _cache[15] || (_cache[15] = ($event) => c.value.openlist_mount = $event),
+                      required: !!c.value.openlist_prefix,
+                      placeholder: "/NetDisk/夸克网盘/MediaLibrary"
+                    }, null, 8, _hoisted_37), [
+                      [
+                        _vModelText,
+                        c.value.openlist_mount,
+                        void 0,
+                        { trim: true }
+                      ]
+                    ])
+                  ]),
+                  _cache[40] || (_cache[40] = _createElementVNode("small", null, "直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。", -1))
+                ])
+              ], 8, _hoisted_28)
             ]),
-            _createElementVNode("div", _hoisted_35, [
-              _cache[42] || (_cache[42] = _createElementVNode("p", { class: "sub grow" }, "更改启用状态、预演模式、同步或监控规则会清空待删除队列。", -1)),
+            _createElementVNode("div", _hoisted_38, [
+              _cache[43] || (_cache[43] = _createElementVNode("p", { class: "sub grow" }, "更改启用状态、预演模式、同步或监控规则会清空待删除队列。", -1)),
               _createElementVNode("button", {
                 class: "action",
                 type: "button",
@@ -477,8 +488,8 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
                 disabled: !state.value || c.value.sync_sources && c.value.servers.length !== 1
               }, [
                 _createVNode(_unref(Save), { size: 16 }),
-                _cache[41] || (_cache[41] = _createTextVNode("保存设置", -1))
-              ], 8, _hoisted_36)
+                _cache[42] || (_cache[42] = _createTextVNode("保存设置 ", -1))
+              ], 8, _hoisted_39)
             ])
           ], 32)
         ]),
@@ -488,6 +499,6 @@ const _sfc_main = /* @__PURE__ */ _defineComponent({
   }
 });
 
-const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-8d1860cc"]]);
+const Config = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-5a1d515d"]]);
 
 export { Config as default };

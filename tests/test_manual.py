@@ -267,3 +267,25 @@ def test_repeated_identical_rows_do_not_shift_pages_or_duplicate_choices():
     assert [p["StartIndex"] for p in f.queries if "ParentId" in p] == [0, 2]
     assert plan["total"] == 3
     assert [e["id"] for e in plan["rows"]] == ["1", "2"]
+
+
+def test_progress_is_per_source_and_not_a_continuous_play_count():
+    f = merged()
+    f.rows.extend([episode(205, SeriesId="second"),episode(206, SeriesId="second",UserData={"Played":False})])
+    result = f.p.api_sources(f.sel)["data"]
+    assert [(s["id"],s["count"],s["played"],s["highest"]) for s in result["sources"]] == [
+        ("show",1,1,"S01E01"),("second",4,2,"S01E205")]
+    assert "/test/" not in str(result) and not f.p._manual.previews and not f.deleted
+
+
+def test_location_requests_are_scoped_and_deduplicate_directories():
+    from autoremove.manual import LocationRequest
+    f = merged()
+    request = LocationRequest("TV", "u", "show", "second")
+    assert f.p.api_locations(request)["data"]["items"] == [{"label":"资源库视频","path":"/test"}]
+    request.episode = "1"
+    assert not f.p.api_locations(request)["success"]
+    request.episode = "2"
+    assert f.p.api_locations(request)["data"]["items"][0]["path"] == "/test/2.mkv"
+    f.shows["second"]["ProviderIds"] = {}
+    assert not f.p.api_locations(request)["success"] and not f.deleted

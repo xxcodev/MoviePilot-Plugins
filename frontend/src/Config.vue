@@ -92,7 +92,9 @@ onMounted(() => {
 <template>
   <Shell title="清理设置" @close="emit('close')">
     <form class="stack" @submit.prevent="emit('save', { ...c })">
-      <div v-if="error" class="note danger">{{ error }} <button type="button" @click="load">重试</button></div>
+      <div v-if="error" class="note danger">
+        {{ error }} <button type="button" @click="load">重试</button>
+      </div>
       <div class="line wrap switches">
         <label class="line"><input type="checkbox" v-model="c.enabled" />启用插件</label>
         <label class="line"><input type="checkbox" v-model="c.dry_run" />预演模式</label>
@@ -163,39 +165,81 @@ onMounted(() => {
         <small>同名剧建议使用 series:剧目ID。手动选剧独立于自动监控的类型和指定标题。</small>
       </section>
       <section class="panel stack">
-        <h3><label class="line"><input type="checkbox" v-model="c.sync_sources" />同步删除源文件</label></h3>
-        <small v-if="!c.sync_sources">仅请求媒体服务器删除条目，插件不清理下载目录或网盘。</small>
-        <template v-else>
-          <p class="note" :class="c.dry_run ? 'safe' : 'danger'">
-            手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM 还会删除挂载网盘中的视频和原始指针。
-          </p>
-          <small v-if="c.servers.length !== 1" class="danger">请在上方只选一台服务器，避免跨服务器误删。</small>
-          <label class="field">硬链接映射
-            <textarea required v-model.trim="c.source_maps" rows="4" placeholder="资源库目录|下载目录"></textarea>
-          </label>
-          <small>每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM 的下载目录填生成器输出根目录。匹配失败会跳过整项。</small>
-          <div v-if="!c.source_maps">
-            <button class="action" type="button" @click="fillPaths">填入 /library 和夸克网盘示例</button>
+        <h3>
+          <label class="line"><input type="checkbox" v-model="c.sync_sources" />同步删除源文件</label>
+        </h3>
+        <small v-if="!c.sync_sources"
+          >仅请求媒体服务器删除条目。可单独配置映射，供「查看目录」只读核对源文件。</small
+        >
+        <details :open="c.sync_sources" class="mapping">
+          <summary>来源目录映射</summary>
+          <div class="stack">
+            <p v-if="c.sync_sources" class="note" :class="c.dry_run ? 'safe' : 'danger'">
+              手动和自动清理均生效。真实删除会移除下载原件，影响做种。STRM
+              还会删除挂载网盘中的视频和原始指针。
+            </p>
+            <small v-if="c.servers.length !== 1" class="danger"
+              >请在上方只选一台服务器，才能核对来源映射。</small
+            >
+            <label class="field"
+              >硬链接映射
+              <textarea
+                :required="c.sync_sources"
+                v-model.trim="c.source_maps"
+                rows="4"
+                placeholder="资源库目录|下载目录"
+              ></textarea>
+            </label>
+            <small
+              >每行一组。容器路径不同时填「服务器资源库目录|MoviePilot 资源库目录|下载目录」。STRM
+              的下载目录填生成器输出根目录。匹配失败会跳过整项。</small
+            >
+            <div v-if="!c.source_maps">
+              <button class="action" type="button" @click="fillPaths">填入 /library 和夸克网盘示例</button>
+            </div>
+            <label class="field"
+              >OpenList 直链前缀（仅 STRM）
+              <input
+                v-model.trim="c.openlist_prefix"
+                type="url"
+                :required="!!c.openlist_mount"
+                placeholder="http://主机:5244/d/夸克网盘/MediaLibrary"
+              />
+            </label>
+            <label class="field"
+              >MoviePilot 挂载目录（同步删除需可写）
+              <input
+                v-model.trim="c.openlist_mount"
+                :required="!!c.openlist_prefix"
+                placeholder="/NetDisk/夸克网盘/MediaLibrary"
+              />
+            </label>
+            <small>直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。</small>
           </div>
-          <label class="field">OpenList 直链前缀（仅 STRM）
-            <input v-model.trim="c.openlist_prefix" type="url" :required="!!c.openlist_mount"
-              placeholder="http://主机:5244/d/夸克网盘/MediaLibrary" />
-          </label>
-          <label class="field">对应的 MoviePilot 可写挂载目录
-            <input v-model.trim="c.openlist_mount" :required="!!c.openlist_prefix" placeholder="/NetDisk/夸克网盘/MediaLibrary" />
-          </label>
-          <small>直链前缀不要包含签名或密钥。先预演并核对实际路径，确保视频没有被其他指针引用。</small>
-        </template>
+        </details>
       </section>
       <div class="sticky line wrap">
         <p class="sub grow">更改启用状态、预演模式、同步或监控规则会清空待删除队列。</p>
         <button class="action" type="button" @click="emit('switch')">查看数据</button>
-        <button class="action primary" type="submit" :disabled="!state || (c.sync_sources && c.servers.length !== 1)"><Save :size="16" />保存设置</button>
+        <button
+          class="action primary"
+          type="submit"
+          :disabled="!state || (c.sync_sources && c.servers.length !== 1)"
+        >
+          <Save :size="16" />保存设置
+        </button>
       </div>
     </form>
   </Shell>
 </template>
 <style scoped>
+.mapping summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.mapping .stack {
+  margin-top: 12px;
+}
 .ar-ui .switches {
   gap: 14px 24px;
 }
